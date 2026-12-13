@@ -82,8 +82,9 @@ class ResolvePiperSpeakerTest(unittest.TestCase):
 
     def test_singleSpeakerVoice(self):
         self.assertEqual(self.resolve(0, 'fr_FR-siwis-medium'), 0)
-        with self.assertLogs(level='WARNING'):
+        with self.assertLogs(level='WARNING') as logs:
             self.assertEqual(self.resolve(1, 'fr_FR-siwis-medium'), 0)
+        self.assertIn('(un seul locuteur : 0)', logs.output[0])
 
     def test_voiceMissingFromCatalog(self):
         """ Nombre de locuteurs inconnu : tout numéro positif ou nul est accepté """

@@ -2473,7 +2473,12 @@ class TTSCast:
             speakerId = int(requested.strip())
         numSpeakers = PiperModelManager.fetchVoicesCatalog(myConfig.piperVoicesCatalogPath).get(voiceKey, {}).get('num_speakers')
         if speakerId is None or speakerId < 0 or (isinstance(numSpeakers, int) and speakerId >= numSpeakers):
-            _range = f' (0 à {numSpeakers - 1})' if isinstance(numSpeakers, int) else ''
+            if not isinstance(numSpeakers, int):
+                _range = ''
+            elif numSpeakers <= 1:
+                _range = ' (un seul locuteur : 0)'
+            else:
+                _range = f' (0 à {numSpeakers - 1})'
             logging.warning('%s Option "speaker" ignorée : %r n\'est pas un locuteur de la voix %s%s. Locuteur par défaut utilisé : %s.', logTag, requested, voiceKey, _range, defaultSpeaker)
             return defaultSpeaker
         return speakerId
