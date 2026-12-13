@@ -220,6 +220,7 @@ class ttscast extends eqLogic
         $cmd .= ' --streamingdefault ' . config::byKey('streamingDefault', __CLASS__, '0');
         $cmd .= ' --pipervoicename "' . config::byKey('piperVoiceName', __CLASS__, '') . '"';
         $cmd .= ' --piperspeakerid ' . config::byKey('piperSpeakerId', __CLASS__, '0');
+        $cmd .= ' --pipersentencesilence ' . escapeshellarg(config::byKey('piperSentenceSilence', __CLASS__, '0.2'));
 
         $cmd .= ' --pid ' . jeedom::getTmpFolder(__CLASS__) . '/deamon.pid'; // ne PAS modifier
         # log::add(__CLASS__, 'debug', 'Lancement du démon :: ' . $cmd);

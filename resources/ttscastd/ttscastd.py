@@ -104,8 +104,8 @@ except ImportError as e:
 
 # Import Piper TTS (optionnel — installé uniquement si l'utilisateur active Piper)
 try:
-    from piper.voice import PiperVoice
-    from piper.config import SynthesisConfig
+    from piper_tts.voice import PiperVoice
+    from piper_tts.config import SynthesisConfig
     _PIPER_AVAILABLE = True
 except ImportError:
     PiperVoice = None
@@ -935,7 +935,7 @@ class TTSCast:
                     _textToSynth = Functions.markdownToPlainText(ttsAIText)
                 else:
                     logging.warning('[DAEMON][TestTTS] Erreur IA. Génération Piper TTS sans IA (Backup)')
-            raw_filename = _textToSynth + '|PiperTTS|' + _piperVoice + '|' + str(myConfig.piperSpeakerId)
+            raw_filename = _textToSynth + '|PiperTTS|' + _piperVoice + '|' + str(myConfig.piperSpeakerId) + '|' + str(myConfig.piperSentenceSilence)
             filename = hashlib.md5(raw_filename.encode('utf-8')).hexdigest() + '.wav'
             filepath = os.path.join(symLinkPath, filename)
             logging.debug('[DAEMON][TestTTS] Nom du fichier à générer :: %s', filepath)
@@ -981,12 +981,12 @@ class TTSCast:
             _useSSML = False
             _silenceBefore = None
             _ttsGeminiStyle = myConfig.geminiTTSStyle
-            _piperSpeakerId = myConfig.piperSpeakerId
-            
+            _piperSpeakerOption = None
+
             try:
                 if (ttsOptions is not None):
                     options_json = json.loads("{" + ttsOptions + "}")
-                    
+
                     # AI
                     if myConfig.aiEnabled:
                         _useAI = Functions.parseBoolOption(options_json.get('genai', myConfig.aiDefault))
@@ -1040,8 +1040,8 @@ class TTSCast:
                             ttsPiperVoiceName = _ttsVoiceCode
                             logging.debug('[DAEMON][GenerateTTS] Voix Custom (Piper) :: %s', ttsPiperVoiceName)
 
-                    # Speaker ID override pour Piper (modèles multi-locuteurs)
-                    _piperSpeakerId = options_json.get('speaker', _piperSpeakerId)
+                    # Speaker ID override pour Piper (modèles multi-locuteurs), contrôlé une fois la voix connue
+                    _piperSpeakerOption = options_json.get('speaker', None)
 
                     logging.debug('[DAEMON][GenerateTTS] Options :: %s', str(options_json))
             except ValueError as e:
@@ -1201,6 +1201,7 @@ class TTSCast:
                 if not _piperVoice:
                     logging.error('[DAEMON][GenerateTTS] Piper TTS : aucune voix configurée.')
                     return False
+                _piperSpeakerId = TTSCast.resolvePiperSpeaker(_piperSpeakerOption, _piperVoice, '[DAEMON][GenerateTTS]')
                 filepath = ttsFile
                 logging.debug('[DAEMON][GenerateTTS] Nom du fichier à générer :: %s', filepath)
                 _textToSynth = ttsText
@@ -1270,7 +1271,7 @@ class TTSCast:
             _originalTtsText = ttsText
             _ttsGeminiStyle = myConfig.geminiTTSStyle
             _useStreaming = myConfig.streamingDefault  # Gemini TTS uniquement — ignoré pour les autres moteurs
-            _piperSpeakerId = myConfig.piperSpeakerId
+            _piperSpeakerOption = None
             
             try:
                 if (ttsOptions is not None):
@@ -1339,8 +1340,8 @@ class TTSCast:
                             ttsPiperVoiceName = _ttsVoiceCode
                             logging.debug('[DAEMON][TTS] Voix Custom (Piper) :: %s', ttsPiperVoiceName)
 
-                    # Speaker ID override pour Piper (modèles multi-locuteurs)
-                    _piperSpeakerId = options_json.get('speaker', _piperSpeakerId)
+                    # Speaker ID override pour Piper (modèles multi-locuteurs), contrôlé une fois la voix connue
+                    _piperSpeakerOption = options_json.get('speaker', None)
 
                     # Pass-through options for notification (non-daemon keys)
                     if cmdNotificationId:
@@ -1618,7 +1619,8 @@ class TTSCast:
                 if not _piperVoice:
                     logging.error('[DAEMON][TTS] Piper TTS : aucune voix configurée.')
                     return False
-                raw_filename = ttsText + '|PiperTTS|' + _piperVoice + '|' + str(_piperSpeakerId)
+                _piperSpeakerId = TTSCast.resolvePiperSpeaker(_piperSpeakerOption, _piperVoice, '[DAEMON][TTS]')
+                raw_filename = ttsText + '|PiperTTS|' + _piperVoice + '|' + str(_piperSpeakerId) + '|' + str(myConfig.piperSentenceSilence)
                 filename = hashlib.md5(raw_filename.encode('utf-8')).hexdigest() + '.wav'
                 filepath = os.path.join(symLinkPath, filename)
                 logging.debug('[DAEMON][TTS] Nom du fichier à générer :: %s', filepath)
@@ -2453,9 +2455,29 @@ class TTSCast:
         return {'prompt': myConfig.aiSysPrompt()}
 
     @staticmethod
+    def resolvePiperSpeaker(requested, voiceKey, logTag):
+        """
+        Locuteur Piper à utiliser : celui de l'option "speaker" s'il existe dans la voix, sinon celui de la configuration.
+        Nombre de locuteurs lu dans le catalogue des voix ; pour une voix absente du catalogue, tout numéro positif ou nul est accepté.
+        """
+        if requested is None:
+            return myConfig.piperSpeakerId
+        speakerId = None
+        if isinstance(requested, int) and not isinstance(requested, bool):
+            speakerId = requested
+        elif isinstance(requested, str) and requested.strip().isascii() and requested.strip().isdigit():
+            speakerId = int(requested.strip())
+        numSpeakers = PiperModelManager.fetchVoicesCatalog(myConfig.piperVoicesCatalogPath).get(voiceKey, {}).get('num_speakers')
+        if speakerId is None or speakerId < 0 or (isinstance(numSpeakers, int) and speakerId >= numSpeakers):
+            _range = f' (0 à {numSpeakers - 1})' if isinstance(numSpeakers, int) else ''
+            logging.warning('%s Option "speaker" ignorée : %r n\'est pas un locuteur de la voix %s%s. Locuteur de la configuration utilisé : %s.', logTag, requested, voiceKey, _range, myConfig.piperSpeakerId)
+            return myConfig.piperSpeakerId
+        return speakerId
+
+    @staticmethod
     def piperTTS(text, voiceKey, speakerId=0):
         """
-        Génère l'audio TTS via Piper (local, hors-ligne).
+        Génère l'audio TTS via Piper (local, hors-ligne), avec la pause de la configuration entre les phrases.
         Charge le modèle ONNX en cache mémoire pour éviter les rechargements successifs.
         Retourne les bytes WAV PCM 16-bit mono, ou None en cas d'erreur.
         """
@@ -2478,19 +2500,14 @@ class TTSCast:
             piperVoice = myConfig.piperVoiceCache['model']
             if piperVoice is None:
                 raise RuntimeError(f'Modèle Piper non chargé pour la voix :: {voiceKey}')
-            synConfig = None
-            if speakerId != 0:
-                synConfig = SynthesisConfig(speaker_id=speakerId)
+            # Locuteur toujours transmis (0 = premier locuteur) : sans lui, Piper prendrait le locuteur par défaut de la voix
+            synConfig = SynthesisConfig(speaker_id=speakerId, sentence_silence=myConfig.piperSentenceSilence)
 
             buf = io.BytesIO()
             with wave.open(buf, 'wb') as wav:
-                wav.setnchannels(1)
-                wav.setsampwidth(2)
-                wav.setframerate(piperVoice.config.sample_rate)
-                for audioChunk in piperVoice.synthesize(text, synConfig):
-                    wav.writeframes(audioChunk.audio_int16_bytes)
+                piperVoice.synthesize_wav(text, wav, syn_config=synConfig)
 
-            logging.debug('[DAEMON][PiperTTS] Synthèse terminée :: %s | speaker=%d | %d bytes', voiceKey, speakerId, buf.tell())
+            logging.debug('[DAEMON][PiperTTS] Synthèse terminée :: %s | speaker=%s | pause=%s s | %d bytes', voiceKey, speakerId, myConfig.piperSentenceSilence, buf.tell())
             return buf.getvalue()
 
         except Exception as e:
@@ -4978,9 +4995,9 @@ def shutdown():
 # ***** PROGRAMME PRINCIPAL *****
 
 class PiperLogFilter(logging.Filter):
-    """Préfixe les logs de la bibliothèque piper-tts (piper.voice, piper.config…)."""
+    """Préfixe les logs de la bibliothèque piper-tts (loggers piper_tts, piper_tts.voice, piper_tts.config…)."""
     def filter(self, record: logging.LogRecord) -> bool:
-        if record.name.startswith('piper'):
+        if record.name == 'piper_tts' or record.name.startswith('piper_tts.'):
             record.msg = '[PIPER] ' + str(record.msg)
         return True
 
@@ -5142,6 +5159,7 @@ def main():
     parser.add_argument("--streamingdefault", help="Enable streaming TTS by default", type=str, default='0')
     parser.add_argument("--pipervoicename", help="Default Piper TTS voice key", type=str, default='')
     parser.add_argument("--piperspeakerid", help="Default Piper TTS speaker ID", type=str, default='0')
+    parser.add_argument("--pipersentencesilence", help="Piper TTS silence between sentences (seconds)", type=float, default=None)
 
     args = parser.parse_args()
     if args.loglevel:
@@ -5225,6 +5243,8 @@ def main():
         myConfig.piperVoiceName = args.pipervoicename
     if args.piperspeakerid:
         myConfig.piperSpeakerId = int(args.piperspeakerid)
+    if args.pipersentencesilence is not None:
+        myConfig.piperSentenceSilence = args.pipersentencesilence
     if args.cmdwaittimeout:
         myConfig.cmdWaitTimeout = int(args.cmdwaittimeout)
     if args.aimaxtimeout:
@@ -5361,6 +5381,7 @@ def main():
     logging.info('[DAEMON][MAIN] AI Timeout: %s s (max: %s s)', str(myConfig.aiBaseTimeout), str(myConfig.aiMaxTimeout))
     logging.info('[DAEMON][MAIN] Piper TTS Voice: %s', myConfig.piperVoiceName if myConfig.piperVoiceName else 'N/A')
     logging.info('[DAEMON][MAIN] Piper TTS Speaker ID: %s', str(myConfig.piperSpeakerId))
+    logging.info('[DAEMON][MAIN] Piper TTS Sentence Silence: %s s', str(myConfig.piperSentenceSilence))
     logging.info('[DAEMON][MAIN] Piper TTS Available: %s', str(_PIPER_AVAILABLE))
     logging.info('[DAEMON][MAIN] CallBack: %s', myConfig.callBack)
     logging.info('[DAEMON][MAIN] Jeedom WebSrvCache: %s', myConfig.ttsWebSrvCache)

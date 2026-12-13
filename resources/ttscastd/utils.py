@@ -148,6 +148,7 @@ class Config:
     # Piper TTS
     piperVoiceName = ''
     piperSpeakerId = 0
+    piperSentenceSilence = 0.2  # Silence ajouté entre deux phrases (secondes)
     piperVoiceCache: dict = {'key': None, 'model': None}  # Cache mémoire du modèle ONNX chargé
     piperBaseHfUrl = 'https://huggingface.co/rhasspy/piper-voices/resolve/main'
     piperVoicesJsonUrl = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/voices.json'

@@ -1,0 +1,187 @@
+""" Piper TTS : filtre des logs de la bibliothèque, locuteur (option "speaker"), configuration de synthèse, nom du fichier en cache.
+La bibliothèque piper-tts n'est pas nécessaire : la voix et la configuration de synthèse sont simulées. """
+
+import io
+import logging
+import os
+import tempfile
+import types as pytypes
+import unittest
+import wave
+from unittest import mock
+
+import ttscastd
+from ttscastd import PiperLogFilter, PiperModelManager, TTSCast, myConfig
+
+CATALOG = {
+    'fr_FR-upmc-medium': {'num_speakers': 2},
+    'fr_FR-siwis-medium': {'num_speakers': 1},
+}
+
+
+def logRecord(name):
+    return logging.LogRecord(name, logging.INFO, __file__, 1, 'message', None, None)
+
+
+class PiperLogFilterTest(unittest.TestCase):
+    """ Seuls les loggers de la bibliothèque (piper_tts et ses sous-loggers) sont préfixés """
+
+    def test_libraryLoggersPrefixed(self):
+        for name in ('piper_tts', 'piper_tts.voice', 'piper_tts.phoneme_ids'):
+            record = logRecord(name)
+            self.assertTrue(PiperLogFilter().filter(record))
+            self.assertEqual(record.msg, '[PIPER] message', name)
+
+    def test_otherLoggersUntouched(self):
+        for name in ('piper', 'pipertts', 'piper_ttsx', 'root'):
+            record = logRecord(name)
+            self.assertTrue(PiperLogFilter().filter(record))
+            self.assertEqual(record.msg, 'message', name)
+
+
+class ResolvePiperSpeakerTest(unittest.TestCase):
+    """ Option "speaker" : un locuteur de la voix, sinon ignorée (warning) au profit du locuteur de la configuration """
+
+    def setUp(self):
+        for patcher in (mock.patch.object(PiperModelManager, '_catalog', CATALOG), mock.patch.object(myConfig, 'piperSpeakerId', 1)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def resolve(self, requested, voiceKey='fr_FR-upmc-medium'):
+        return TTSCast.resolvePiperSpeaker(requested, voiceKey, '[TEST]')
+
+    def test_noOptionUsesConfiguration(self):
+        self.assertEqual(self.resolve(None), 1)
+
+    def test_validOption(self):
+        for requested, expected in ((0, 0), (1, 1), ('1', 1), (' 0 ', 0)):
+            self.assertEqual(self.resolve(requested), expected, repr(requested))
+
+    def test_invalidOptionIgnored(self):
+        for requested in (2, -1, 'pierre', True, 1.5, '1.0', '²', ''):
+            with self.assertLogs(level='WARNING') as logs:
+                self.assertEqual(self.resolve(requested), 1, repr(requested))
+            self.assertIn('Option "speaker" ignorée', logs.output[0])
+            self.assertIn('(0 à 1)', logs.output[0])
+
+    def test_singleSpeakerVoice(self):
+        self.assertEqual(self.resolve(0, 'fr_FR-siwis-medium'), 0)
+        with self.assertLogs(level='WARNING'):
+            self.assertEqual(self.resolve(1, 'fr_FR-siwis-medium'), 1)
+
+    def test_voiceMissingFromCatalog(self):
+        """ Nombre de locuteurs inconnu : tout numéro positif ou nul est accepté """
+        self.assertEqual(self.resolve(7, 'xx_XX-inconnue-medium'), 7)
+        with self.assertLogs(level='WARNING') as logs:
+            self.assertEqual(self.resolve(-1, 'xx_XX-inconnue-medium'), 1)
+        self.assertNotIn('(0 à', logs.output[0])
+
+
+class FakePiperVoice:
+    """ Voix Piper simulée : synthesize_wav règle le format et écrit une seconde de silence, en mémorisant la configuration reçue """
+
+    def __init__(self):
+        self.config = pytypes.SimpleNamespace(sample_rate=22050)
+        self.synConfigs = []
+
+    def synthesize_wav(self, text, wavFile, syn_config=None):
+        self.synConfigs.append(syn_config)
+        wavFile.setframerate(self.config.sample_rate)
+        wavFile.setsampwidth(2)
+        wavFile.setnchannels(1)
+        wavFile.writeframes(b'\x00\x00' * self.config.sample_rate)
+
+
+class PiperTTSTest(unittest.TestCase):
+    """ piperTTS : locuteur toujours transmis (0 = premier locuteur) et pause de la configuration, WAV complet renvoyé """
+
+    def setUp(self):
+        self.voice = FakePiperVoice()
+        patchers = (
+            mock.patch.object(ttscastd, '_PIPER_AVAILABLE', True),
+            mock.patch.object(ttscastd, 'PiperVoice', mock.Mock(load=mock.Mock(return_value=self.voice))),
+            mock.patch.object(ttscastd, 'SynthesisConfig', lambda **kwargs: pytypes.SimpleNamespace(**kwargs)),
+            mock.patch.object(PiperModelManager, 'ensureModel', return_value=('voix.onnx', 'voix.onnx.json')),
+            mock.patch.object(myConfig, 'piperVoiceCache', {'key': None, 'model': None}),
+            mock.patch.object(myConfig, 'piperSentenceSilence', 0.3),
+        )
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_speakerZeroAndSilencePassed(self):
+        audio = TTSCast.piperTTS('Bonjour. Bonsoir.', 'fr_FR-upmc-medium', 0)
+        synConfig = self.voice.synConfigs[-1]
+        self.assertEqual(synConfig.speaker_id, 0, 'locuteur 0 transmis tel quel, pas remplacé par le locuteur par défaut de la voix')
+        self.assertEqual(synConfig.sentence_silence, 0.3)
+        with wave.open(io.BytesIO(audio), 'rb') as wav:
+            self.assertEqual((wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getnframes()), (1, 2, 22050, 22050))
+
+    def test_speakerPassed(self):
+        TTSCast.piperTTS('Bonjour.', 'fr_FR-upmc-medium', 1)
+        self.assertEqual(self.voice.synConfigs[-1].speaker_id, 1)
+
+
+class PiperCacheNameTest(unittest.TestCase):
+    """ Nom du fichier en cache : la pause et le locuteur réellement utilisé en font partie """
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.piperTTS = mock.Mock(return_value=b'RIFF-audio')
+        self.cast = mock.Mock(return_value=True)
+        patchers = (
+            mock.patch.object(myConfig, 'ttsCacheFolderTmp', os.path.join(tmp.name, 'cache')),
+            mock.patch.object(myConfig, 'ttsCacheFolderWeb', os.path.join(tmp.name, 'web')),
+            mock.patch.object(myConfig, 'ttsWebSrvCache', 'http://jeedom/cache?file='),
+            mock.patch.object(myConfig, 'ttsDisableCache', False),
+            mock.patch.object(myConfig, 'geminiTTSDefault', False),
+            mock.patch.object(myConfig, 'aiEnabled', False),
+            mock.patch.object(myConfig, 'streamingDefault', False),
+            mock.patch.object(myConfig, 'piperVoiceName', 'fr_FR-upmc-medium'),
+            mock.patch.object(myConfig, 'piperSpeakerId', 0),
+            mock.patch.object(myConfig, 'piperSentenceSilence', 0.2),
+            mock.patch.object(PiperModelManager, '_catalog', CATALOG),
+            mock.patch.object(TTSCast, 'piperTTS', self.piperTTS),
+            mock.patch.object(TTSCast, 'castToGoogleHome', self.cast),
+            mock.patch.object(TTSCast, '_sendTTSResult'),
+        )
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def notificationUrl(self, options=None):
+        TTSCast.getTTS('Bonjour. Bonsoir.', 'uuid', 'voix', 'voix', 'Achird', 'fr-FR', 'pipertts', '', '1.0', '0', options)
+        return self.cast.call_args.kwargs['urltoplay']
+
+    def pageTestUrl(self):
+        TTSCast.generateTestTTS('Bonjour. Bonsoir.', 'Salon', 'voix', 'voix', 'Achird', '', 'fr-FR', 'pipertts', '')
+        return self.cast.call_args.args[0]
+
+    def test_silenceInNotificationCacheName(self):
+        first = self.notificationUrl()
+        self.assertEqual(self.notificationUrl(), first, 'même pause : fichier en cache réutilisé')
+        self.assertEqual(self.piperTTS.call_count, 1)
+        with mock.patch.object(myConfig, 'piperSentenceSilence', 0.5):
+            self.assertNotEqual(self.notificationUrl(), first)
+        self.assertEqual(self.piperTTS.call_count, 2)
+
+    def test_silenceInTestCacheName(self):
+        first = self.pageTestUrl()
+        with mock.patch.object(myConfig, 'piperSentenceSilence', 0.5):
+            self.assertNotEqual(self.pageTestUrl(), first)
+
+    def test_speakerOptionInCacheName(self):
+        default = self.notificationUrl()
+        self.assertNotEqual(self.notificationUrl('"speaker": 1'), default)
+        self.assertEqual(self.piperTTS.call_args.args[2], 1)
+
+    def test_invalidSpeakerOptionUsesConfiguration(self):
+        default = self.notificationUrl()
+        with self.assertLogs(level='WARNING'):
+            self.assertEqual(self.notificationUrl('"speaker": 5'), default, 'option ignorée : même fichier que sans option')
+        self.assertEqual(self.piperTTS.call_count, 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

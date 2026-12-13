@@ -258,10 +258,20 @@ if (file_exists($_piperCatalogPath)) {
             </div>
             <div class="form-group customform-pipertts" id="row_piperSpeakerId" style="display:none;">
                 <label class="col-lg-3 control-label">{{ID Locuteur (Piper)}}
-                    <sup><i class="fas fa-question-circle tooltips" title="{{Pour les modèles multi-locuteurs — 0 = locuteur par défaut}}"></i></sup>
+                    <sup><i class="fas fa-exclamation-triangle tooltips" style="color:var(--al-warning-color)!important;" title="{{Le démon devra être redémarré après la modification de ce paramètre}}"></i></sup>
+                    <sup><i class="fas fa-question-circle tooltips" title="{{Pour les modèles multi-locuteurs — 0 = premier locuteur}}"></i></sup>
                 </label>
                 <div class="col-lg-1">
-                    <input type="number" class="configKey form-control" data-l1key="piperSpeakerId" min="0" value="0">
+                    <input type="number" id="in_piperSpeakerId" class="configKey form-control" data-l1key="piperSpeakerId" min="0" value="0">
+                </div>
+            </div>
+            <div class="form-group customform-pipertts">
+                <label class="col-lg-3 control-label">{{Pause entre les phrases (Piper)}}
+                    <sup><i class="fas fa-exclamation-triangle tooltips" style="color:var(--al-warning-color)!important;" title="{{Le démon devra être redémarré après la modification de ce paramètre}}"></i></sup>
+                    <sup><i class="fas fa-question-circle tooltips" title="{{Silence ajouté entre deux phrases, en secondes (0 = aucun)}}"></i></sup>
+                </label>
+                <div class="col-lg-1">
+                    <input type="number" class="configKey form-control" data-l1key="piperSentenceSilence" min="0" max="2" step="0.05" value="0.2">
                 </div>
             </div>
             <div class="form-group customform-lang">
@@ -1769,6 +1779,12 @@ function piperOnVoiceChange() {
     const selectedOpt = voiceSel.options[voiceSel.selectedIndex]
     const numSpeakers = parseInt(selectedOpt?.dataset.numSpeakers || '1')
     speakerRow.style.display = numSpeakers > 1 ? '' : 'none'
+    // ID locuteur limité aux locuteurs de la voix (une voix à un seul locuteur ignore ce réglage)
+    const speakerInput = document.getElementById('in_piperSpeakerId')
+    if (speakerInput && numSpeakers > 1) {
+      speakerInput.max = String(numSpeakers - 1)
+      if (parseInt(speakerInput.value || '0') > numSpeakers - 1) speakerInput.value = '0'
+    }
   }
   const statusEl = document.getElementById('piper_model_status')
   if (statusEl) statusEl.innerHTML = ''
