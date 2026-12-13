@@ -91,6 +91,12 @@ function ttscast_install() {
     if (config::byKey('streamingDefault', 'ttscast') == '') {
         config::save('streamingDefault', '0', 'ttscast');
     }
+    if (config::byKey('piperSpeakerId', 'ttscast') == '') {
+        config::save('piperSpeakerId', '0', 'ttscast');
+    }
+    if (config::byKey('piperSentenceSilence', 'ttscast') == '') {
+        config::save('piperSentenceSilence', '0.2', 'ttscast');
+    }
     if (config::byKey('castLogLevel', 'ttscast') == '') {
         config::save('castLogLevel', 'daemon', 'ttscast');
     }
@@ -199,6 +205,12 @@ function ttscast_update() {
     }
     if (config::byKey('streamingDefault', 'ttscast') == '') {
         config::save('streamingDefault', '0', 'ttscast');
+    }
+    if (config::byKey('piperSpeakerId', 'ttscast') == '') {
+        config::save('piperSpeakerId', '0', 'ttscast');
+    }
+    if (config::byKey('piperSentenceSilence', 'ttscast') == '') {
+        config::save('piperSentenceSilence', '0.2', 'ttscast');
     }
     if (config::byKey('castLogLevel', 'ttscast') == '') {
         config::save('castLogLevel', 'daemon', 'ttscast');
