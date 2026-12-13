@@ -24,7 +24,7 @@ Autres fichiers : `core/php/ttscast.audio.proxy.php` et `ttscast.img.proxy.php` 
 
 ## Tests et lint
 
-- Tests du démon : dans WSL (Debian 13, Python 3.12.13 par pyenv), comme sur une box ; mise en place : `../Documentation/_docs/dev-environment-wsl.md`. Depuis PowerShell, dans `resources/ttscastd` (WSL reprend le dossier courant) : `wsl -d Debian -- '$HOME/venvs/ttscast/bin/python' -m unittest discover -s tests -t .` (guillemets simples : `$HOME` est remplacé par bash, pas par PowerShell). Ajouter ou adapter les tests de `resources/ttscastd/tests/` avec chaque correctif ou fonctionnalité du démon.
+- Tests du démon : dans WSL (Debian 13, Python 3.12.16 par pyenv), comme sur une box ; mise en place : `../Documentation/_docs/dev-environment-wsl.md`. Depuis PowerShell, dans `resources/ttscastd` (WSL reprend le dossier courant) : `wsl -d Debian -- '$HOME/venvs/ttscast/bin/python' -m unittest discover -s tests -t .` (guillemets simples : `$HOME` est remplacé par bash, pas par PowerShell). Ajouter ou adapter les tests de `resources/ttscastd/tests/` avec chaque correctif ou fonctionnalité du démon.
 - Lint Python : Ruff (`ruff.toml`), comme la CI (`ruff check resources/ttscastd/`).
 
 ## Workflow Git
