@@ -271,7 +271,7 @@ if (file_exists($_piperCatalogPath)) {
                     <sup><i class="fas fa-question-circle tooltips" title="{{Silence ajouté entre deux phrases, en secondes (0 = aucun)}}"></i></sup>
                 </label>
                 <div class="col-lg-1">
-                    <input type="number" class="configKey form-control" data-l1key="piperSentenceSilence" min="0" max="2" step="0.05" value="0.2">
+                    <input type="number" class="configKey form-control" data-l1key="piperSentenceSilence" min="0" max="2" step="0.05" value="0.3">
                 </div>
             </div>
             <div class="form-group customform-lang">
