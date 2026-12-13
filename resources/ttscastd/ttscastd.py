@@ -935,12 +935,13 @@ class TTSCast:
                     _textToSynth = Functions.markdownToPlainText(ttsAIText)
                 else:
                     logging.warning('[DAEMON][TestTTS] Erreur IA. Génération Piper TTS sans IA (Backup)')
-            raw_filename = _textToSynth + '|PiperTTS|' + _piperVoice + '|' + str(myConfig.piperSpeakerId) + '|' + str(myConfig.piperSentenceSilence)
+            _piperSpeakerId = TTSCast.resolvePiperSpeaker(None, _piperVoice, '[DAEMON][TestTTS]')
+            raw_filename = _textToSynth + '|PiperTTS|' + _piperVoice + '|' + str(_piperSpeakerId) + '|' + str(myConfig.piperSentenceSilence)
             filename = hashlib.md5(raw_filename.encode('utf-8')).hexdigest() + '.wav'
             filepath = os.path.join(symLinkPath, filename)
             logging.debug('[DAEMON][TestTTS] Nom du fichier à générer :: %s', filepath)
             if not os.path.isfile(filepath) or myConfig.ttsDisableCache or ttsAI == '1':
-                audioBytes = TTSCast.piperTTS(_textToSynth, _piperVoice, myConfig.piperSpeakerId)
+                audioBytes = TTSCast.piperTTS(_textToSynth, _piperVoice, _piperSpeakerId)
                 if isinstance(audioBytes, bytes):
                     with open(filepath, 'wb') as f:
                         f.write(audioBytes)
@@ -2457,11 +2458,14 @@ class TTSCast:
     @staticmethod
     def resolvePiperSpeaker(requested, voiceKey, logTag):
         """
-        Locuteur Piper à utiliser : celui de l'option "speaker" s'il existe dans la voix, sinon celui de la configuration.
+        Locuteur Piper à utiliser : celui de l'option "speaker" s'il existe dans la voix, sinon le locuteur par défaut de la voix,
+        c'est-à-dire l'ID Locuteur de la configuration pour la voix de la configuration et le premier locuteur (0) pour une autre voix
+        (option "voice"), l'ID Locuteur de la configuration n'ayant de sens que pour sa voix.
         Nombre de locuteurs lu dans le catalogue des voix ; pour une voix absente du catalogue, tout numéro positif ou nul est accepté.
         """
+        defaultSpeaker = myConfig.piperSpeakerId if voiceKey == myConfig.piperVoiceName else 0
         if requested is None:
-            return myConfig.piperSpeakerId
+            return defaultSpeaker
         speakerId = None
         if isinstance(requested, int) and not isinstance(requested, bool):
             speakerId = requested
@@ -2470,8 +2474,8 @@ class TTSCast:
         numSpeakers = PiperModelManager.fetchVoicesCatalog(myConfig.piperVoicesCatalogPath).get(voiceKey, {}).get('num_speakers')
         if speakerId is None or speakerId < 0 or (isinstance(numSpeakers, int) and speakerId >= numSpeakers):
             _range = f' (0 à {numSpeakers - 1})' if isinstance(numSpeakers, int) else ''
-            logging.warning('%s Option "speaker" ignorée : %r n\'est pas un locuteur de la voix %s%s. Locuteur de la configuration utilisé : %s.', logTag, requested, voiceKey, _range, myConfig.piperSpeakerId)
-            return myConfig.piperSpeakerId
+            logging.warning('%s Option "speaker" ignorée : %r n\'est pas un locuteur de la voix %s%s. Locuteur par défaut utilisé : %s.', logTag, requested, voiceKey, _range, defaultSpeaker)
+            return defaultSpeaker
         return speakerId
 
     @staticmethod

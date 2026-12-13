@@ -40,10 +40,16 @@ class PiperLogFilterTest(unittest.TestCase):
 
 
 class ResolvePiperSpeakerTest(unittest.TestCase):
-    """ Option "speaker" : un locuteur de la voix, sinon ignorée (warning) au profit du locuteur de la configuration """
+    """ Option "speaker" : un locuteur de la voix, sinon ignorée (warning) au profit du locuteur par défaut de la voix :
+    l'ID Locuteur de la configuration pour la voix de la configuration, le premier locuteur (0) pour une autre voix """
 
     def setUp(self):
-        for patcher in (mock.patch.object(PiperModelManager, '_catalog', CATALOG), mock.patch.object(myConfig, 'piperSpeakerId', 1)):
+        patchers = (
+            mock.patch.object(PiperModelManager, '_catalog', CATALOG),
+            mock.patch.object(myConfig, 'piperVoiceName', 'fr_FR-upmc-medium'),
+            mock.patch.object(myConfig, 'piperSpeakerId', 1),
+        )
+        for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -63,17 +69,27 @@ class ResolvePiperSpeakerTest(unittest.TestCase):
                 self.assertEqual(self.resolve(requested), 1, repr(requested))
             self.assertIn('Option "speaker" ignorée', logs.output[0])
             self.assertIn('(0 à 1)', logs.output[0])
+            self.assertIn('Locuteur par défaut utilisé : 1', logs.output[0])
+
+    def test_otherVoiceUsesFirstSpeaker(self):
+        """ Voix demandée par l'option "voice" : l'ID Locuteur de la configuration (celui de sa voix) n'est pas repris """
+        with mock.patch.object(myConfig, 'piperVoiceName', 'fr_FR-mls-medium'), mock.patch.object(myConfig, 'piperSpeakerId', 50):
+            self.assertEqual(self.resolve(None), 0)
+            self.assertEqual(self.resolve(1), 1)
+            with self.assertLogs(level='WARNING') as logs:
+                self.assertEqual(self.resolve(5), 0)
+            self.assertIn('Locuteur par défaut utilisé : 0', logs.output[0])
 
     def test_singleSpeakerVoice(self):
         self.assertEqual(self.resolve(0, 'fr_FR-siwis-medium'), 0)
         with self.assertLogs(level='WARNING'):
-            self.assertEqual(self.resolve(1, 'fr_FR-siwis-medium'), 1)
+            self.assertEqual(self.resolve(1, 'fr_FR-siwis-medium'), 0)
 
     def test_voiceMissingFromCatalog(self):
         """ Nombre de locuteurs inconnu : tout numéro positif ou nul est accepté """
         self.assertEqual(self.resolve(7, 'xx_XX-inconnue-medium'), 7)
         with self.assertLogs(level='WARNING') as logs:
-            self.assertEqual(self.resolve(-1, 'xx_XX-inconnue-medium'), 1)
+            self.assertEqual(self.resolve(-1, 'xx_XX-inconnue-medium'), 0)
         self.assertNotIn('(0 à', logs.output[0])
 
 
@@ -175,6 +191,14 @@ class PiperCacheNameTest(unittest.TestCase):
         default = self.notificationUrl()
         self.assertNotEqual(self.notificationUrl('"speaker": 1'), default)
         self.assertEqual(self.piperTTS.call_args.args[2], 1)
+
+    def test_voiceOptionUsesFirstSpeaker(self):
+        """ Option "voice" sans "speaker" : premier locuteur de cette voix, pas l'ID Locuteur de la configuration """
+        with mock.patch.object(myConfig, 'piperSpeakerId', 1):
+            self.notificationUrl('"voice": "fr_FR-siwis-medium"')
+            self.assertEqual(self.piperTTS.call_args.args[1:], ('fr_FR-siwis-medium', 0))
+            self.notificationUrl()
+            self.assertEqual(self.piperTTS.call_args.args[1:], ('fr_FR-upmc-medium', 1))
 
     def test_invalidSpeakerOptionUsesConfiguration(self):
         default = self.notificationUrl()

@@ -1779,9 +1779,9 @@ function piperOnVoiceChange() {
     const selectedOpt = voiceSel.options[voiceSel.selectedIndex]
     const numSpeakers = parseInt(selectedOpt?.dataset.numSpeakers || '1')
     speakerRow.style.display = numSpeakers > 1 ? '' : 'none'
-    // ID locuteur limité aux locuteurs de la voix (une voix à un seul locuteur ignore ce réglage)
+    // ID locuteur limité aux locuteurs de la voix du catalogue (0 pour une voix à un seul locuteur) ; sans voix choisie, rien n'est touché
     const speakerInput = document.getElementById('in_piperSpeakerId')
-    if (speakerInput && numSpeakers > 1) {
+    if (speakerInput && selectedOpt?.dataset.numSpeakers) {
       speakerInput.max = String(numSpeakers - 1)
       if (parseInt(speakerInput.value || '0') > numSpeakers - 1) speakerInput.value = '0'
     }
