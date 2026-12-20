@@ -18,6 +18,18 @@
 
 require_once dirname(__FILE__) . '/../../../core/php/core.inc.php';
 
+/**
+ * Accès à l'API du plugin limité au serveur local (mode de l'API dans la configuration de Jeedom) : seul le démon
+ * l'utilise, par 127.0.0.1. Réappliqué à chaque mise à jour, journalisé quand il change.
+ */
+function ttscast_restrictApiToLocalhost() {
+    $apiMode = config::byKey('api::ttscast::mode');
+    if ($apiMode != 'localhost') {
+        config::save('api::ttscast::mode', 'localhost');
+        log::add('ttscast', 'info', '[API] Accès à l\'API du plugin limité au serveur local (était : ' . ($apiMode == '' ? 'enable' : $apiMode) . ')');
+    }
+}
+
 // Fonction exécutée automatiquement après l'installation du plugin
 function ttscast_install() {
     $pluginVersion = ttscast::getPluginVersion();
@@ -27,6 +39,7 @@ function ttscast_install() {
     message::add('ttscast', 'Installation du plugin TTS Cast (Version : ' . $pluginVersion . ')', null, null);
 
     ttscast::getPythonDepFromRequirements();
+    ttscast_restrictApiToLocalhost();
 
     if (config::byKey('pythonVersion', 'ttscast') == '') {
         config::save('pythonVersion', '?.?.?', 'ttscast');
@@ -142,6 +155,7 @@ function ttscast_update() {
     }
 
     ttscast::getPythonDepFromRequirements();
+    ttscast_restrictApiToLocalhost();
 
     if (config::byKey('pythonVersion', 'ttscast') == '') {
         config::save('pythonVersion', '?.?.?', 'ttscast');
