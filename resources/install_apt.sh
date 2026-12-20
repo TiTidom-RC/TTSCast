@@ -1,4 +1,6 @@
 #!/bin/bash
+# Statut d'une commande passée à log : celui de la commande, pas celui de log (échec d'une étape détecté)
+set -o pipefail
 PROGRESS_FILE=/tmp/jeedom/ttscast/dependency
 if [ ! -z $1 ]; then
 	PROGRESS_FILE=$1
@@ -12,6 +14,15 @@ function log(){
 			echo "$(date +'[%F %T]') $IN";
 		done
 	fi
+}
+
+# Étape indispensable en échec : journalisée, puis sortie en erreur (fichier de progression supprimé par le trap)
+function fail(){
+	log "** $1 :: FAILED **"
+	log "******************"
+	log "* Install FAILED *"
+	log "******************"
+	exit 1
 }
 
 BASE_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -41,6 +52,8 @@ fi
 
 cd ${BASE_DIR}
 
+# Fichier de progression supprimé à toute sortie, réussite ou échec
+trap 'rm -f "${PROGRESS_FILE}"' EXIT
 touch ${PROGRESS_FILE}
 echo 0 > ${PROGRESS_FILE}
 log "**********************"
@@ -121,7 +134,7 @@ echo 20 > ${PROGRESS_FILE}
 log "****************************************"
 log "* Install apt-get packages for Python3 *"
 log "****************************************"
-apt-get install -y python3 python3-requests python3-pip python3-setuptools python3-dev python3-venv | log
+apt-get install -y python3 python3-requests python3-pip python3-setuptools python3-dev python3-venv | log || fail "Install packages for Python3"
 log "** Install packages for Python3 :: Done **"
 echo 30 > ${PROGRESS_FILE}
 log "***************************"
@@ -130,8 +143,7 @@ log "***************************"
 versionPython=$(python3 --version | awk -F'[ ,.]' '{print $3}')
 [[ -z "$versionPython" ]] && versionPython=0
 if [ "$versionPython" -eq 0 ]; then 
-	log "Python3.x :: VERSION ERROR :: NOT FOUND"
-	exit 1
+	fail "Python3.x Version (not found)"
 else
 	log "Python3.x Version :: 3.${versionPython}"
 fi
@@ -141,7 +153,7 @@ if [ "$versionPython" -lt 12 ]; then
 	log "******************************************************"
 	log "* Install apt-get packages for PyEnv (Python < 3.12) *"
 	log "******************************************************"
-	apt-get install -y git build-essential libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev curl libncursesw5-dev xz-utils tk-dev libxml2-dev libxmlsec1-dev libffi-dev liblzma-dev | log
+	apt-get install -y git build-essential libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev curl libncursesw5-dev xz-utils tk-dev libxml2-dev libxmlsec1-dev libffi-dev liblzma-dev | log || fail "Install packages for PyEnv"
 	log "** Install packages for PyEnv :: Done **"
 	log "*********************************"
 	log "* Install PyEnv (Python < 3.12) *"
@@ -158,7 +170,7 @@ if [ "$versionPython" -lt 12 ]; then
 			log "** PyEnv Cleaning :: ${PYENV_DIR}/versions/${PYTHON_VERSION} :: Done **"
 		fi
 	else
-		curl https://pyenv.run | PYENV_ROOT="${PYENV_DIR}" bash | log
+		curl https://pyenv.run | PYENV_ROOT="${PYENV_DIR}" bash | log || fail "PyEnv Installation"
 	fi
 	log "** PyEnv Installation / Update / Cleaning :: Done **"
 	echo 40 > ${PROGRESS_FILE}
@@ -171,7 +183,7 @@ if [ "$versionPython" -lt 12 ]; then
 	log "* à plus de 40 minutes sur des petites config !  *" 
 	log "**************************************************"
 	# PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv install -s 3.11 | log
-	PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv install -s ${PYTHON_VERSION} | log
+	PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv install -s ${PYTHON_VERSION} | log || fail "Python ${PYTHON_VERSION} Installation"
 	log "** Python ${PYTHON_VERSION} Installation :: Done **"
 
 	echo 52 > ${PROGRESS_FILE}
@@ -199,9 +211,9 @@ log "* Create Python3.12 venv *"
 log "**************************"
 if [ "$versionPython" -ge 12 ]; then
 	if [ "$VenvToUpdate" -eq 1 ] || [ "$FORCE_INIT_VENV" -eq 1 ]; then
-		python3 -m venv --clear --upgrade-deps ${VENV_DIR} | log 
+		python3 -m venv --clear --upgrade-deps ${VENV_DIR} | log || fail "Create Python3.12 Venv"
 	else
-		python3 -m venv --upgrade-deps ${VENV_DIR} | log 
+		python3 -m venv --upgrade-deps ${VENV_DIR} | log || fail "Create Python3.12 Venv"
 	fi
 else
 	read majorPythonVenv minorPythonVenv patchPythonVenv <<< $(${VENV_DIR}/bin/python3 --version 2>/dev/null | awk -F'[ ,.]' '{print $2, $3, $4}')
@@ -215,15 +227,15 @@ else
 		log "Latest Python version installed with PyEnv :: $(PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv latest 3.12)"
 		if [ "$VenvToUpdate" -eq 1 ] || [ "$FORCE_INIT_VENV" -eq 1 ]; then
 			# ${PYENV_DIR}/versions/$(PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv latest 3.11)/bin/python3 -m venv --clear --upgrade-deps ${VENV_DIR} | log
-			${PYENV_DIR}/versions/${PYTHON_VERSION}/bin/python3 -m venv --clear --upgrade-deps ${VENV_DIR} | log
+			${PYENV_DIR}/versions/${PYTHON_VERSION}/bin/python3 -m venv --clear --upgrade-deps ${VENV_DIR} | log || fail "Create Python3.12 Venv"
 		else
 			# ${PYENV_DIR}/versions/$(PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv latest 3.11)/bin/python3 -m venv --upgrade-deps ${VENV_DIR} | log
-			${PYENV_DIR}/versions/${PYTHON_VERSION}/bin/python3 -m venv --upgrade-deps ${VENV_DIR} | log
+			${PYENV_DIR}/versions/${PYTHON_VERSION}/bin/python3 -m venv --upgrade-deps ${VENV_DIR} | log || fail "Create Python3.12 Venv"
 		fi
 	else
 		log "Latest Python version installed with PyEnv :: $(PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv latest 3.12)"
 		# ${PYENV_DIR}/versions/$(PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv latest 3.12)/bin/python3 -m venv --clear --upgrade-deps ${VENV_DIR} | log
-		${PYENV_DIR}/versions/${PYTHON_VERSION}/bin/python3 -m venv --clear --upgrade-deps ${VENV_DIR} | log
+		${PYENV_DIR}/versions/${PYTHON_VERSION}/bin/python3 -m venv --clear --upgrade-deps ${VENV_DIR} | log || fail "Create Python3.12 Venv"
 	fi
 fi
 log "** Create Python3.12 Venv :: Done **"
@@ -234,7 +246,7 @@ log "*****************************"
 ${VENV_DIR}/bin/python3 -m pip install --no-cache-dir --upgrade pip wheel | log
 log "** Install Pip / Wheel :: Done **"
 echo 75 > ${PROGRESS_FILE}
-${VENV_DIR}/bin/python3 -m pip install --no-cache-dir -r ${REQUIREMENTS_FILE} | log
+${VENV_DIR}/bin/python3 -m pip install --no-cache-dir -r ${REQUIREMENTS_FILE} | log || fail "Install Python3 libraries"
 log "** Install Python3 libraries :: Done **"
 echo 87 > ${PROGRESS_FILE}
 if [ "$PIPER_ENABLED" -eq 1 ]; then
@@ -243,9 +255,9 @@ if [ "$PIPER_ENABLED" -eq 1 ]; then
 	log "************************************"
 	ARCH=$(uname -m)
 	if [ "$ARCH" = "armv7l" ] || [ "$ARCH" = "i686" ] || [ "$ARCH" = "i386" ]; then
-		log "[ERROR] Architecture 32 bits non supportée ($ARCH). Piper TTS requiert une architecture 64 bits."
+		fail "Install Piper TTS dependencies (architecture $ARCH non supportée, Piper TTS requiert une architecture 64 bits)"
 	else
-		${VENV_DIR}/bin/python3 -m pip install --no-cache-dir -r ${BASE_DIR}/requirements-piper.txt | log
+		${VENV_DIR}/bin/python3 -m pip install --no-cache-dir -r ${BASE_DIR}/requirements-piper.txt | log || fail "Install Piper TTS dependencies"
 		log "** Install Piper TTS dependencies :: Done **"
 	fi
 fi
@@ -261,4 +273,3 @@ echo 100 > ${PROGRESS_FILE}
 log "****************"
 log "* Install DONE *"
 log "****************"
-rm ${PROGRESS_FILE}

@@ -51,6 +51,7 @@ Autres fichiers : `core/php/ttscast.audio.proxy.php` et `ttscast.img.proxy.php` 
 - Traductions : `__('Texte', __FILE__)` en PHP, en français uniquement.
 - Options de widget : `$_widgetPossibility`. Clés de configuration sensibles (clés API) : à déclarer dans `$_encryptConfigKey`.
 - JavaScript : `desktop/js/ttscast.js` convertit les événements jQuery du Core en `CustomEvent` natifs (pont à sens unique). Conserver ce pattern et écrire le nouveau code en vanilla JS.
+- Écouteurs posés sur un élément qui survit à la navigation (`document`, `document.body`, `window`, une fenêtre `jeeDialog`) : mécanisme du Core, avec une fonction nommée préfixée par l'identifiant du plugin, `document.body.unRegisterEvent('click', 'ttscastPageClick').registerEvent('click', function ttscastPageClick(event) { … })`. Le Core les retire au changement de page, et le retrait par nom évite les doublons quand le script est réexécuté. Jamais de garde `window._…Attached`, ni de fonction rangée sur `window`. Pont jQuery : espace de noms, `$('body').off('evt.ttscastBridge').on('evt.ttscastBridge', …)`.
 - GenAI : SDK `google-genai` (`from google import genai`), jamais l'ancien `google-generativeai`. Import dans un `try/except ImportError` sans arrêter le démon : la fonctionnalité est optionnelle.
 - Nouvelle dépendance Python : `resources/requirements.txt`, uniquement après accord de l'utilisateur.
 

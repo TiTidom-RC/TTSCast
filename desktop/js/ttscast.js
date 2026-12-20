@@ -33,10 +33,9 @@ const SELECTORS = Object.freeze({
   OPEN_LOCATION: '.pluginAction[data-action=openLocation]'
 })
 
-// Bridge jQuery events to native CustomEvents (unidirectional: jQuery → CustomEvents)
-if (typeof jQuery !== 'undefined' && !window.ttscastBridgeAttached) {
-  window.ttscastBridgeAttached = true
-  
+// Bridge jQuery events to native CustomEvents (unidirectional: jQuery → CustomEvents). Espace de noms .ttscastBridge :
+// le pont du chargement précédent est retiré (off) avant d'être remis (on), un seul pont et toujours le code à jour
+if (typeof jQuery !== 'undefined') {
   const eventsToBridge = [
     'ttscast::newDevice',
     'ttscast::scanState',
@@ -45,7 +44,7 @@ if (typeof jQuery !== 'undefined' && !window.ttscastBridgeAttached) {
   
   eventsToBridge.forEach(eventName => {
     // jQuery → CustomEvents
-    $('body').on(eventName, function(event, data) {
+    $('body').off(eventName + '.ttscastBridge').on(eventName + '.ttscastBridge', function(event, data) {
       if (event.originalEvent?.__bridged) return  // Prevent infinite loop
       
       const customEvent = new CustomEvent(eventName, {
@@ -146,12 +145,9 @@ function addCmdToTable(_cmd) {
 window.addCmdToTable = addCmdToTable
 
 // Event delegation for dynamic elements (optimal: single listener for multiple actions)
-// Gestionnaire nommé, retiré avant d'être réinscrit : Jeedom réexécute ce script à chaque retour sur la page (navigation sans
-// rechargement complet), un gestionnaire anonyme s'ajouterait à chaque fois (une action par clic et par passage sur la page)
-if (window.ttscastClickHandler) {
-  document.body.removeEventListener('click', window.ttscastClickHandler)
-}
-window.ttscastClickHandler = (event) => {
+// Fonction nommée, retirée puis reposée à chaque exécution du script (Jeedom le réexécute à chaque retour sur la page,
+// sans rechargement complet), et retirée par le Core au changement de page (registerEvent)
+document.body.unRegisterEvent('click', 'ttscastPageClick').registerEvent('click', function ttscastPageClick(event) {
   // Handle open location action
   const locationTarget = event.target.closest(SELECTORS.OPEN_LOCATION)
   if (locationTarget) {
@@ -195,8 +191,7 @@ window.ttscastClickHandler = (event) => {
     })
     return
   }
-}
-document.body.addEventListener('click', window.ttscastClickHandler)
+})
 
 // Function to change scan state via AJAX
 const changeScanState = (_scanState) => {
@@ -220,79 +215,63 @@ const changeScanState = (_scanState) => {
 // Event handlers initialization (IIFE pattern for encapsulation)
 // In Jeedom context, this script may be reloaded when navigating between pages
 ;(function() {
-  // Initialize handlers object only once
-  if (!window.ttscastEventHandlers) {
-    window.ttscastEventHandlers = {}
-  }
-  
-  // Define handler functions only if not already defined (persistent across page reloads)
-  if (!window.ttscastEventHandlers.newDevice) {
-    window.ttscastEventHandlers.newDevice = function(event) {
-      const _option = event.detail
-      if (!_option) return
+  // Fonctions nommées, retirées puis reposées à chaque exécution du script, et retirées par le Core au changement de
+  // page (registerEvent)
+  document.body.unRegisterEvent('ttscast::newDevice', 'ttscastNewDevice').registerEvent('ttscast::newDevice', function ttscastNewDevice(event) {
+    const _option = event.detail
+    if (!_option) return
 
-      const { friendly_name, newone } = _option
+    const { friendly_name, newone } = _option
+    
+    if (friendly_name && newone === '1') {
+      jeedomUtils.showAlert({ message: `[SCAN] NEW TTSCast détecté :: ${friendly_name}`, level: 'warning' })
+    } else if (friendly_name && newone === '0') {
+      jeedomUtils.showAlert({ message: `[SCAN] TTSCast MAJ :: ${friendly_name}`, level: 'warning' })
+    }
+  })
+
+  document.body.unRegisterEvent('ttscast::scanState', 'ttscastScanState').registerEvent('ttscast::scanState', function ttscastScanState(event) {
+    const scanState = event.detail?.scanState
+
+    const scanButtons = document.querySelectorAll(SELECTORS.SCAN_BUTTONS)
+    const scanIcons = document.querySelectorAll(SELECTORS.SCAN_ICONS)
+    const scanTexts = document.querySelectorAll(SELECTORS.SCAN_TEXTS)
+
+    jeedomUtils.hideAlert()
+
+    const isScanOn = scanState === 'scanOn'
+
+    // Batch DOM updates with for...of (optimal performance)
+    for (const el of scanButtons) {
+      const currentState = el.getAttribute('data-scanState')
       
-      if (friendly_name && newone === '1') {
-        jeedomUtils.showAlert({ message: `[SCAN] NEW TTSCast détecté :: ${friendly_name}`, level: 'warning' })
-      } else if (friendly_name && newone === '0') {
-        jeedomUtils.showAlert({ message: `[SCAN] TTSCast MAJ :: ${friendly_name}`, level: 'warning' })
+      if (isScanOn && currentState === 'scanOn') {
+        el.setAttribute('data-scanState', 'scanOff')
+        el.removeClass('logoPrimary').addClass('logoSecondary')
+      } else if (!isScanOn && currentState === 'scanOff') {
+        el.setAttribute('data-scanState', 'scanOn')
+        el.removeClass('logoSecondary').addClass('logoPrimary')
       }
     }
-  }
-  
-  if (!window.ttscastEventHandlers.scanState) {
-    window.ttscastEventHandlers.scanState = function(event) {
-      const scanState = event.detail?.scanState
 
-      const scanButtons = document.querySelectorAll(SELECTORS.SCAN_BUTTONS)
-      const scanIcons = document.querySelectorAll(SELECTORS.SCAN_ICONS)
-      const scanTexts = document.querySelectorAll(SELECTORS.SCAN_TEXTS)
-
-      jeedomUtils.hideAlert()
-
-      const isScanOn = scanState === 'scanOn'
-
-      // Batch DOM updates with for...of (optimal performance)
-      for (const el of scanButtons) {
-        const currentState = el.getAttribute('data-scanState')
-        
-        if (isScanOn && currentState === 'scanOn') {
-          el.setAttribute('data-scanState', 'scanOff')
-          el.removeClass('logoPrimary').addClass('logoSecondary')
-        } else if (!isScanOn && currentState === 'scanOff') {
-          el.setAttribute('data-scanState', 'scanOn')
-          el.removeClass('logoSecondary').addClass('logoPrimary')
-        }
-      }
-
-      for (const el of scanIcons) {
-        if (isScanOn) {
-          el.addClass('icon_red')
-        } else {
-          el.removeClass('icon_red')
-        }
-      }
-
-      for (const el of scanTexts) {
-        el.textContent = isScanOn ? '{{Stop Scan}}' : '{{Scan}}'
-      }
-
+    for (const el of scanIcons) {
       if (isScanOn) {
-        jeedomUtils.showAlert({ message: '{{Mode SCAN actif pendant 60 secondes. (Cliquez sur STOP SCAN pour arrêter la découverte des équipements)}}', level: 'warning' })
+        el.addClass('icon_red')
       } else {
-        window.location.reload()
+        el.removeClass('icon_red')
       }
     }
-  }
-  
-  // Remove existing listeners to avoid duplicates (in case of page reload in Jeedom)
-  document.body.removeEventListener('ttscast::newDevice', window.ttscastEventHandlers.newDevice)
-  document.body.removeEventListener('ttscast::scanState', window.ttscastEventHandlers.scanState)
-  
-  // Attach event listeners (always executed on script load to ensure listeners are active)
-  document.body.addEventListener('ttscast::newDevice', window.ttscastEventHandlers.newDevice)
-  document.body.addEventListener('ttscast::scanState', window.ttscastEventHandlers.scanState)
+
+    for (const el of scanTexts) {
+      el.textContent = isScanOn ? '{{Stop Scan}}' : '{{Scan}}'
+    }
+
+    if (isScanOn) {
+      jeedomUtils.showAlert({ message: '{{Mode SCAN actif pendant 60 secondes. (Cliquez sur STOP SCAN pour arrêter la découverte des équipements)}}', level: 'warning' })
+    } else {
+      window.location.reload()
+    }
+  })
 })()
 
 })() // End IIFE protection
