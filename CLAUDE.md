@@ -54,7 +54,7 @@ Autres fichiers : `core/php/ttscast.audio.proxy.php` et `ttscast.img.proxy.php` 
 - GenAI : SDK `google-genai` (`from google import genai`), jamais l'ancien `google-generativeai`. Import dans un `try/except ImportError` sans arrêter le démon : la fonctionnalité est optionnelle.
 - Nouvelle dépendance Python : `resources/requirements.txt`, uniquement après accord de l'utilisateur.
 
-## Documentation utilisateur (repo voisin `../Documentation`, branche `beta`)
+## Documentation utilisateur (repo voisin `../Documentation`)
 
 - Changelog stable : `../Documentation/fr_FR/TTSCast/changelog.md` ; beta : `../Documentation/fr_FR/TTSCast/beta/changelog.md` ; doc : `../Documentation/fr_FR/TTSCast/index.md`.
 - Format et ton : voir `../Documentation/CLAUDE.md`. Commits séparés de ceux de ce repo.
