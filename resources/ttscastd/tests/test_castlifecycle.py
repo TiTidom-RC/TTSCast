@@ -249,10 +249,10 @@ class ReleaseTestCastTest(CastLifecycleTestCase):
 
 class HostServiceTest(CastLifecycleTestCase):
     def testAddressChangeUpdatesTheSharedServicesSet(self):
-        uuid, chromecast = newCast(host='192.168.2.71', port=8009)
-        myConfig.IP_HOSTS[uuid] = '192.168.2.71'
-        myCast.setIpHost(uuid, '192.168.2.72')
-        self.assertEqual(chromecast.cast_info.services, {HostServiceInfo('192.168.2.72', 8009)})
+        uuid, chromecast = newCast(host='192.168.0.71', port=8009)
+        myConfig.IP_HOSTS[uuid] = '192.168.0.71'
+        myCast.setIpHost(uuid, '192.168.0.72')
+        self.assertEqual(chromecast.cast_info.services, {HostServiceInfo('192.168.0.72', 8009)})
         self.assertIs(chromecast.socket_client.services, chromecast.cast_info.services, 'ensemble partagé avec la connexion')
 
 
