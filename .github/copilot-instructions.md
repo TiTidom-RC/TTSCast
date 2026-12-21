@@ -50,6 +50,7 @@ TTSCast est un **plugin Jeedom** de gestion des appareils Google Cast (Google Ho
 - **Événements JS** : le projet utilise un pont qui convertit les anciens événements jQuery en `CustomEvent` natifs dans `desktop/js/ttscast.js`. Conserver ce pattern.
 - **Écouteurs** : écouteurs posés sur un élément qui survit à la navigation (`document`, `document.body`, `window`, une fenêtre `jeeDialog`) : mécanisme du Core, avec une fonction nommée préfixée par l'identifiant du plugin, `document.body.unRegisterEvent('click', 'ttscastPageClick').registerEvent('click', function ttscastPageClick(event) { … })`. Le Core les retire au changement de page, et le retrait par nom évite les doublons quand le script est réexécuté. Jamais de garde `window._…Attached`, ni de fonction rangée sur `window`. Pont jQuery : espace de noms, `$('body').off('evt.ttscastBridge').on('evt.ttscastBridge', …)`.
 - **Intégration GenAI** : le démon prend en charge Google GenAI (Gemini). Les imports de `google-genai` doivent être faits dans des blocs try/except.
+- **Propriétés des classes du plugin qui étendent `eqLogic` ou `cmd`** : leur nom commence toujours par `_`, statiques comprises. Le Core (`DB::getFields`) prend toute autre propriété pour une colonne de la table `eqLogic` ou `cmd`, et la sauvegarde d'un équipement ou d'une commande échoue (« Unknown column … »). Les variables locales et les constantes ne sont pas concernées.
 
 ## Patterns courants
 - **Communication par socket** : le PHP envoie des messages JSON au démon Python via `jeedom_socket`.
