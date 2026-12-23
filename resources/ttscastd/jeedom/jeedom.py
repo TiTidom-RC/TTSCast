@@ -15,6 +15,7 @@
 #
 
 import json
+import secrets
 import logging
 # import threading
 from threading import Thread
@@ -225,7 +226,8 @@ class jeedom_socket_handler(StreamRequestHandler):
 		# Commande synchrone : réponse écrite sur la connexion par un thread, les connexions suivantes sont lues sans l'attendre
 		cmd = msg.get('cmd', '')
 		if cmd in jeedom_socket_handler.sync_command_handlers:
-			if msg.get('apikey') != jeedom_socket_handler.expected_apikey:
+			# Octets : avec du texte, compare_digest lève une erreur sur un caractère accentué au lieu de refuser
+			if not secrets.compare_digest(str(msg.get('apikey', '')).encode(), jeedom_socket_handler.expected_apikey.encode()):
 				logging.error("[DAEMON][HANDLER] Invalid apikey in sync command — rejected")
 				return
 			try:

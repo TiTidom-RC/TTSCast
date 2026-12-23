@@ -2698,8 +2698,8 @@ class ttscast extends eqLogic
     
     // Fonction exécutée automatiquement avant la suppression de l'équipement
     public function preRemove() {
-        // Ne pas notifier le démon pour les équipements virtuels IA
-        if (!in_array($this->getLogicalId(), ['TTSCast_AI_Stats', 'TTSCast_AI'])) {
+        // Équipements virtuels IA : inconnus du démon. Démon arrêté : rien à envoyer, il reçoit les équipements à son démarrage
+        if (!in_array($this->getLogicalId(), ['TTSCast_AI_Stats', 'TTSCast_AI']) && self::deamon_info()['state'] === 'ok') {
             $this->disableCastToDaemon(false);
         }
     }

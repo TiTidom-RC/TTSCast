@@ -26,6 +26,7 @@ import traceback
 import signal
 import json
 import argparse
+import secrets
 import threading
 import datetime
 import queue
@@ -138,8 +139,9 @@ class Loops:
                 if not isinstance(message, dict) or 'cmd' not in message:
                     logging.error('[DAEMON][SOCKET] Message ignoré : objet JSON avec "cmd" attendu')
                     continue
-                if message.get('apikey') != myConfig.apiKey:
-                    logging.error("[DAEMON][SOCKET] Invalid apikey from socket :: %s", message.get('apikey'))
+                # Octets : avec du texte, compare_digest lève une erreur sur un caractère accentué au lieu de refuser
+                if not secrets.compare_digest(str(message.get('apikey', '')).encode(), myConfig.apiKey.encode()):
+                    logging.error('[DAEMON][SOCKET] Invalid apikey from socket (cmd :: %s)', message['cmd'])
                     continue
 
                 # TODO ***** Gestion des messages reçus de Jeedom *****
