@@ -118,10 +118,10 @@ if (file_exists($_piperCatalogPath)) {
             <div class="form-group">
                 <label class="col-lg-3 control-label">{{Port Socket Interne}}
                     <sup><i class="fas fa-exclamation-triangle tooltips" style="color:var(--al-warning-color)!important;" title="{{Le démon devra être redémarré après la modification de ce paramètre}}"></i></sup>    
-                    <sup><i class="fas fa-question-circle tooltips" title="{{[ATTENTION] Ne changez ce paramètre qu'en cas de nécessité. (Défaut = 55111)}}"></i></sup>
+                    <sup><i class="fas fa-question-circle tooltips" title="{{[ATTENTION] Ne changez ce paramètre qu'en cas de nécessité. (Défaut = 61111)}}"></i></sup>
                 </label>
                 <div class="col-lg-1">
-                    <input class="configKey form-control" data-l1key="socketport" placeholder="55111" />
+                    <input class="configKey form-control" data-l1key="socketport" placeholder="61111" />
                 </div>
             </div>
             <div class="form-group">

@@ -310,8 +310,6 @@ class Loops:
     # *** Boucle principale infinie (daemon) ***
     @staticmethod
     def mainLoop(cycle=2):
-        assert my_jeedom_socket is not None  # créé par main() juste avant l'appel de la boucle
-        my_jeedom_socket.open()
         logging.info('[DAEMON][MAINLOOP] Starting MainLoop')
         
         # *** Thread pour les Event venant de Jeedom ***
@@ -359,7 +357,7 @@ class Loops:
                 except Exception as e:
                     logging.error('[DAEMON][MAINLOOP] Exception on MainLoop :: %s', e)
                     logging.debug(traceback.format_exc())    
-                    shutdown()
+                    shutdown(1)
         except KeyboardInterrupt:
             logging.info('[DAEMON][MAINLOOP] KeyboardInterrupt on MainLoop, Shutdown.')
             shutdown()
@@ -4939,7 +4937,7 @@ def handler(signum=None, frame=None):
     logging.debug("[DAEMON] Signal %i caught, exiting...", int(signum))  # type: ignore
     shutdown()
 
-def shutdown():
+def shutdown(exitCode=0):
     logging.info("[DAEMON] Shutdown :: Begin...")
     myConfig.IS_ENDING = True  # type: ignore
     # Chaque étape a son propre try : l'échec de l'une n'empêche pas les suivantes
@@ -4984,20 +4982,24 @@ def shutdown():
         logging.debug(traceback.format_exc())
     logging.debug("[DAEMON] Removing PID file %s", myConfig.pidFile)
     try:
-        os.remove(myConfig.pidFile)
-        logging.debug("[DAEMON] PID file removed successfully")
+        # Fichier d'un autre démon (démarrage refusé, port déjà pris) : laissé, sinon Jeedom croirait l'autre arrêté
+        with open(myConfig.pidFile, encoding='ascii') as pidFile:
+            owner = pidFile.read().strip()
+        if owner == str(os.getpid()):
+            os.remove(myConfig.pidFile)
+            logging.debug("[DAEMON] PID file removed successfully")
     except FileNotFoundError:
         logging.debug("[DAEMON] PID file does not exist")
     except Exception as e:
         logging.error("[DAEMON] Error removing PID file: %s", e)
     try:
-        if my_jeedom_socket is not None:  # arrêt possible avant sa création (échec de communication avec Jeedom au démarrage)
+        if my_jeedom_socket is not None:  # arrêt possible avant sa création
             my_jeedom_socket.close()
     except Exception:
         pass
-    logging.info("[DAEMON] Shutdown :: Exit 0")
+    logging.info("[DAEMON] Shutdown :: Exit %d", exitCode)
     sys.stdout.flush()
-    os._exit(0)
+    os._exit(exitCode)
 
 # ----------------------------------------------------------------------------
 
@@ -5402,22 +5404,24 @@ def main():
     signal.signal(signal.SIGTERM, handler)
 
     try:
-        jeedom_utils.write_pid(str(myConfig.pidFile))
-        Comm.sendToJeedom = jeedom_com(apikey=myConfig.apiKey, url=myConfig.callBack, cycle=myConfig.cycleComm)  # type: ignore
-        if not Comm.sendToJeedom.test():  # type: ignore
-            logging.error('[DAEMON][JEEDOMCOM] sendToJeedom :: Network communication ERROR (Daemon to Jeedom)')
-            shutdown()
-        else:
-            logging.info('[DAEMON][JEEDOMCOM] sendToJeedom :: Network communication OK (Daemon to Jeedom)')
+        # Ordre commun aux démons des plugins : port ouvert (déjà pris : exception), Jeedom vérifié, fichier PID écrit (Jeedom voit alors le
+        # démon démarré), puis démarrage annoncé par la boucle principale
         my_jeedom_socket = jeedom_socket(port=myConfig.socketPort, address=myConfig.socketHost)
         jeedom_socket_handler.expected_apikey = myConfig.apiKey
         jeedom_socket_handler.sync_command_handlers['aiReformat'] = TTSCast.handleAiReformat
         jeedom_socket_handler.sync_command_handlers['getDefaultPrompt'] = TTSCast.handleGetDefaultPrompt
+        my_jeedom_socket.open()
+        Comm.sendToJeedom = jeedom_com(apikey=myConfig.apiKey, url=myConfig.callBack, cycle=myConfig.cycleComm)  # type: ignore
+        if not Comm.sendToJeedom.test():  # type: ignore
+            logging.error('[DAEMON][JEEDOMCOM] sendToJeedom :: Network communication ERROR (Daemon to Jeedom)')
+            shutdown(1)
+        logging.info('[DAEMON][JEEDOMCOM] sendToJeedom :: Network communication OK (Daemon to Jeedom)')
+        jeedom_utils.write_pid(str(myConfig.pidFile))
         Loops.mainLoop(myConfig.cycleMain)  # type: ignore
     except Exception as e:
         logging.error('[DAEMON][MAIN] Fatal error: %s', e)
         logging.info(traceback.format_exc())
-        shutdown()
+        shutdown(1)
 
 
 if __name__ == '__main__':

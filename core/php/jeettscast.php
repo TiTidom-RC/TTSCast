@@ -19,6 +19,7 @@ try {
     require_once dirname(__FILE__) . "/../../../../core/php/core.inc.php";
 
     if (!jeedom::apiAccess(init('apikey'), 'ttscast')) { 
+        http_response_code(403); // refus vu par le démon, qui vérifie sa clé avant de s'annoncer démarré
         echo __('Vous n\'etes pas autorisé à effectuer cette action', __FILE__);
         die();
     }

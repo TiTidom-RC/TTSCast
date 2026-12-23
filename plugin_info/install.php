@@ -48,7 +48,7 @@ function ttscast_install() {
         config::save('pyenvVersion', '?.?.?', 'ttscast');
     }
     if (config::byKey('socketport', 'ttscast') == '') {
-        config::save('socketport', '55111', 'ttscast');
+        config::save('socketport', ttscast::SOCKET_PORT, 'ttscast');
     }
     if (config::byKey('cyclefactor', 'ttscast') == '') {
         config::save('cyclefactor', '1.0', 'ttscast');
@@ -164,7 +164,7 @@ function ttscast_update() {
         config::save('pyenvVersion', '?.?.?', 'ttscast');
     }
     if (config::byKey('socketport', 'ttscast') == '') {
-        config::save('socketport', '55111', 'ttscast');
+        config::save('socketport', ttscast::SOCKET_PORT, 'ttscast');
     }
     if (config::byKey('cyclefactor', 'ttscast') == '') {
         config::save('cyclefactor', '1.0', 'ttscast');

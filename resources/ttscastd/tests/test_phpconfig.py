@@ -33,5 +33,19 @@ class EncryptConfigKeyTest(unittest.TestCase):
         self.assertEqual(self.encryptedKeys() - configKeys, set())
 
 
+class DaemonPortTest(unittest.TestCase):
+    def testDefaultPortIsTheSameEverywhere(self):
+        port = re.search(r"const SOCKET_PORT = '(\d+)';", read('core/class/ttscast.class.php')).group(1)
+        self.assertEqual('61111', port)
+        self.assertIn(f'data-l1key="socketport" placeholder="{port}"', read('plugin_info/configuration.php'))
+        self.assertIn(f'socketPort = {port}\n', read('resources/ttscastd/utils.py'))
+
+    def testInstallationOnlyFillsAnEmptyPort(self):
+        """ Installation et mise à jour : un port déjà enregistré est gardé """
+        writes = re.findall(r"if \(config::byKey\('socketport', 'ttscast'\) == ''\) \{\s+config::save\('socketport', ttscast::SOCKET_PORT, 'ttscast'\);", read('plugin_info/install.php'))
+        self.assertEqual(2, len(writes))
+        self.assertEqual(2, read('plugin_info/install.php').count("config::save('socketport'"))
+
+
 if __name__ == '__main__':
     unittest.main()

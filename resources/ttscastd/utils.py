@@ -212,7 +212,7 @@ class Config:
     logFiltersEnabled: bool = False
     logFilters: list = []  # [{ "pattern": str, "level": str, "enabled": bool }]
     ipDiscoveryEnabled: bool = False
-    socketPort = 55111
+    socketPort = 61111
     socketHost = 'localhost'
     pidFile = '/tmp/ttscastd.pid'
     apiKey = ''

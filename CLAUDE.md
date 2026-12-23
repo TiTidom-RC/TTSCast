@@ -27,6 +27,11 @@ Autres fichiers : `core/php/ttscast.audio.proxy.php` et `ttscast.img.proxy.php` 
 - Tests du démon : dans WSL (Debian 13, Python 3.12.16 par pyenv), comme sur une box ; mise en place : `../Documentation/_docs/dev-environment-wsl.md`. Depuis PowerShell, dans `resources/ttscastd` (WSL reprend le dossier courant) : `wsl -d Debian -- '$HOME/venvs/ttscast/bin/python' -m unittest discover -s tests -t .` (guillemets simples : `$HOME` est remplacé par bash, pas par PowerShell). Ajouter ou adapter les tests de `resources/ttscastd/tests/` avec chaque correctif ou fonctionnalité du démon.
 - Lint Python : Ruff (`ruff.toml`), comme la CI (`ruff check resources/ttscastd/`).
 
+## Cycle de vie du démon
+
+- Le démarrage, l'arrêt et le fichier PID suivent le modèle commun à tous les plugins (repo Documentation, `_docs/daemon-reference.md`) : port ouvert, Jeedom vérifié, fichier PID, puis `daemonStarted` ; `deamon_start()` appelle toujours `deamon_stop()` ; un port pris par un autre programme est signalé (`portConflict()`), jamais libéré de force.
+- Tests : `tests/test_daemonLifecycle.py` et `tests/php/check_daemon_lifecycle.php`, avec un faux Jeedom et le démon sans découverte d'appareils (`tests/daemonWithoutCast.py`) : un test ne lance jamais `ttscastd.py` directement, il contacterait les appareils du réseau.
+
 ## Workflow Git
 
 - **Commits** : faits exclusivement par l'utilisateur via GitHub Desktop. Ne jamais commiter, pousser ni ouvrir de PR soi-même. En fin de tâche, lister les fichiers modifiés. Quand c'est utile pour garder des commits propres et séparés (par exemple avant d'enchaîner sur une autre tâche), signaler que c'est le bon moment pour committer, en précisant le périmètre du commit.
