@@ -103,11 +103,18 @@ class PhpLifecycleTest(unittest.TestCase):
         with ThreadPoolExecutor(4) as pool:
             self.assertEqual([], [failure for failure in pool.map(self.runScenario, self.SCENARIOS) if failure])
 
-    def testRemovedDevice(self):
-        """ Équipement supprimé : démon prévenu s'il tourne, rien d'envoyé s'il est arrêté """
-        script = os.path.join(os.path.dirname(LIFECYCLE_SCRIPT), 'check_remove.php')
+    def assertScriptPasses(self, name: str) -> None:
+        script = os.path.join(os.path.dirname(LIFECYCLE_SCRIPT), name)
         result = subprocess.run(['php', script], capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual((0, 'OK'), (result.returncode, result.stdout), result.stderr)
+
+    def testRemovedDevice(self):
+        """ Équipement supprimé : démon prévenu s'il tourne, rien d'envoyé s'il est arrêté """
+        self.assertScriptPasses('check_remove.php')
+
+    def testInstallCleanup(self):
+        """ Mise à jour : fichiers de développement laissés par les anciennes versions supprimés """
+        self.assertScriptPasses('check_install_cleanup.php')
 
 
 if __name__ == '__main__':

@@ -13,7 +13,7 @@
 	"utilization": "Scannez les Google Home/Nest/ChromeCast présents sur votre réseau, et utilisez les pour diffuser des notifications vocales (TTS), des sons (mp3), des vidéos YouTube, des pages Web (DashCast), ou une Radio (en streaming) à partir de Jeedom. Plusieurs moteurs TTS (pour générer les notifications vocales) sont disponibles dans le plugin (JeedomTTS, Google Translate API, Google Cloud TTS, Voice RSS)",
 	"licence": "AGPL",
 	"author": "TiTidom",
-	"require": "4.4.2",
+	"require": "4.5",
 	"category": "multimedia",
 	"hasTtsEngine": true,
 	"hasDependency": true,
