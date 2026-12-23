@@ -77,12 +77,16 @@ class DaemonLifecycleTest(unittest.TestCase):
     def testUnreachableJeedomStopsTheDaemon(self):
         self.assertStartFails(self.start(callback='http://127.0.0.1:1/'))
 
+    def testRedirectedJeedomStopsTheDaemon(self):
+        """ Un message redirigé perd son contenu : le démon ne pourrait rien transmettre """
+        self.assertStartFails(self.start(callback=self.jeedom.url + 'moved'))
+
 
 @unittest.skipUnless(shutil.which('php') and shutil.which('fuser') and os.name != 'nt', 'php ou fuser non installé')
 class PhpLifecycleTest(unittest.TestCase):
     """ Vrais deamon_info, deamon_start et deamon_stop : un processus PHP par cas, tous en même temps """
 
-    SCENARIOS = ('startStop', 'forgotten', 'double:0', 'double:300', 'double:1500', 'portUsed', 'pluginOnPort', 'outgoing', 'refusedKey')
+    SCENARIOS = ('startStop', 'forgotten', 'double:0', 'double:300', 'double:1500', 'portUsed', 'pluginOnPort', 'outgoing', 'refusedKey', 'callbackKey')
 
     def runScenario(self, scenario: str) -> str:
         jeedom = FakeJeedom()

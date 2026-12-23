@@ -163,6 +163,13 @@ class ttscast extends eqLogic
     }
 
     /**
+     * Clé API du plugin envoyée par le démon dans l'en-tête X-Api-Key.
+     */
+    public static function checkCallbackApiKey(): bool {
+        return jeedom::apiAccess($_SERVER['HTTP_X_API_KEY'] ?? '', __CLASS__);
+    }
+
+    /**
      * Lit l'état du démon, sans rien modifier.
      */
     public static function deamon_info() {

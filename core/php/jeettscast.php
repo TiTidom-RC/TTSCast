@@ -18,18 +18,33 @@
 try {
     require_once dirname(__FILE__) . "/../../../../core/php/core.inc.php";
 
-    if (!jeedom::apiAccess(init('apikey'), 'ttscast')) { 
-        http_response_code(403); // refus vu par le démon, qui vérifie sa clé avant de s'annoncer démarré
-        echo __('Vous n\'etes pas autorisé à effectuer cette action', __FILE__);
-        die();
+    header('Content-Type: application/json');
+    if (!ttscast::checkCallbackApiKey()) {
+        log::add('ttscast', 'warning', '[CALLBACK] Access denied (API key or address not allowed)');
+        http_response_code(403); // sans lui, PHP répond 200 et le démon croit sa clé acceptée
+        echo json_encode(['status' => 'error', 'message' => 'Access denied']);
+        exit;
     }
-    if (init('test') != '') {
-        echo 'OK';
-        die();
+    // Message redirigé (de HTTP vers HTTPS, par exemple) : il arrive en GET, sans son contenu
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        log::add('ttscast', 'warning', '[CALLBACK] POST expected (HTTP redirection?)');
+        http_response_code(405);
+        header('Allow: POST');
+        echo json_encode(['status' => 'error', 'message' => 'Method not allowed']);
+        exit;
     }
-    $result = json_decode(file_get_contents("php://input"), true);
+    $body = file_get_contents('php://input');
+    $result = json_decode($body, true);
     if (!is_array($result)) {
-        die();
+        log::add('ttscast', 'error', '[CALLBACK] Invalid JSON (' . json_last_error_msg() . ', ' . strlen($body) . ' bytes)');
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => 'Invalid JSON']);
+        exit;
+    }
+    // Vérification faite par le démon à son démarrage
+    if (isset($result['test'])) {
+        echo json_encode(['status' => 'ok']);
+        exit;
     }
 
     if (isset($result['scanState'])) {

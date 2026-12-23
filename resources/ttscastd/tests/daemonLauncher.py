@@ -1,5 +1,6 @@
 """ Démon (daemonWithoutCast.py) et faux Jeedom, pour les tests du démarrage et de l'arrêt. """
 
+import json
 import os
 import socket
 import subprocess
@@ -19,7 +20,7 @@ def freePort() -> int:
 
 
 class FakeJeedom:
-    """ Clé API des tests acceptée, une autre refusée comme jeettscast.php ; messages reçus dans l'ordre """
+    """ Clé API des tests acceptée dans l'en-tête X-Api-Key, refusée ailleurs comme jeettscast.php ; messages reçus dans l'ordre, sans la vérification du démarrage ; adresse « moved » redirigée """
 
     def __init__(self) -> None:
         self.received: list[bytes] = []
@@ -28,9 +29,16 @@ class FakeJeedom:
         class Handler(BaseHTTPRequestHandler):
             def answer(self) -> None:
                 body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
-                if body:
+                if self.path.endswith('/moved'):
+                    self.send_response(301)
+                    self.send_header('Location', '/')
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+                if body and json.loads(body) != {'test': 1}:
                     received.append(body)
-                self.send_response(200 if f'apikey={API_KEY}' in self.path else 403)
+                accepted = self.headers.get('X-Api-Key') == API_KEY and 'apikey' not in self.path
+                self.send_response(403 if not accepted else 200 if self.command == 'POST' else 405)
                 self.end_headers()
                 self.wfile.write(b'{}')
 

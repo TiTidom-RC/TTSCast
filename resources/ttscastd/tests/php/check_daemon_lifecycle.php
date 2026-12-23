@@ -26,6 +26,7 @@ class config {
 }
 class jeedom {
     public static function getTmpFolder($plugin = '') { return $GLOBALS['folder']; }
+    public static function apiAccess($key, $plugin) { return $key === $GLOBALS['apiKey'] && $plugin === 'ttscast'; }
 }
 class system {
     public static function getCmdSudo() { return ''; }
@@ -59,7 +60,7 @@ function check(bool $ok, string $label): void {
 
 $source = file_get_contents(__DIR__ . '/../../../../core/class/ttscast.class.php');
 $methods = '';
-foreach (['daemonPidFile', 'daemonPid', 'deamon_info', 'deamon_start', 'portConflict', 'deamon_stop'] as $name) {
+foreach (['daemonPidFile', 'daemonPid', 'checkCallbackApiKey', 'deamon_info', 'deamon_start', 'portConflict', 'deamon_stop'] as $name) {
     if (!preg_match('/^    (?:private|public) static function ' . $name . '\(.*?^    }$/ms', $source, $match)) {
         echo "KO méthode introuvable : $name";
         exit(1);
@@ -148,6 +149,14 @@ switch (explode(':', $scenario)[0]) {
     case 'refusedKey':
         $apiKey = 'AutreCle0000000000000000';
         checkFailure('unableStartDeamon', 'Impossible de lancer le démon, vérifiez le log');
+        break;
+    case 'callbackKey':
+        $_GET = $_REQUEST = ['apikey' => $apiKey];
+        check(ttscast::checkCallbackApiKey() === false, 'appel sans en-tête refusé, même avec la clé dans l\'adresse');
+        $_SERVER['HTTP_X_API_KEY'] = 'AutreCle0000000000000000';
+        check(ttscast::checkCallbackApiKey() === false, 'appel avec une autre clé refusé');
+        $_SERVER['HTTP_X_API_KEY'] = $apiKey;
+        check(ttscast::checkCallbackApiKey() === true, 'appel du démon accepté');
         break;
 }
 if ($program !== null) {
