@@ -112,6 +112,10 @@ class PhpLifecycleTest(unittest.TestCase):
         """ Équipement supprimé : démon prévenu s'il tourne, rien d'envoyé s'il est arrêté """
         self.assertScriptPasses('check_remove.php')
 
+    def testInstallMessages(self):
+        """ Messages d'activation et de mise à jour, sans effacer les autres messages du plugin """
+        self.assertScriptPasses('check_install_messages.php')
+
     def testInstallCleanup(self):
         """ Mise à jour : fichiers de développement laissés par les anciennes versions supprimés """
         self.assertScriptPasses('check_install_cleanup.php')

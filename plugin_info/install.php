@@ -86,8 +86,8 @@ function ttscast_install() {
     $pluginVersion = ttscast::getPluginVersion();
     config::save('pluginVersion', $pluginVersion, 'ttscast');
 
-    message::removeAll('ttscast');
-    message::add('ttscast', 'Installation du plugin TTS Cast (Version : ' . $pluginVersion . ')', null, null);
+    message::removeAll('ttscast', 'install');
+    message::add('ttscast', sprintf(__('Activation du plugin TTS Cast (version %s)', __FILE__), $pluginVersion), '', 'install');
 
     ttscast::getPythonDepFromRequirements();
     ttscast_restrictApiToLocalhost();
@@ -201,8 +201,8 @@ function ttscast_update() {
     config::save('pluginVersion', $pluginVersion, 'ttscast');
 
     if (config::byKey('disableUpdateMsg', 'ttscast', '0') == '0') {
-        message::removeAll('ttscast');
-        message::add('ttscast', 'Mise à jour du plugin TTS Cast (Version : ' . $pluginVersion . ')', null, null);
+        message::removeAll('ttscast', 'update');
+        message::add('ttscast', sprintf(__('Mise à jour du plugin TTS Cast (version %s)', __FILE__), $pluginVersion), '', 'update');
     }
 
     ttscast::getPythonDepFromRequirements();
