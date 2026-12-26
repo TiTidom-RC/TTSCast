@@ -13,6 +13,11 @@ foreach (['install' => 'Activation du plugin', 'update' => 'Mise à jour du plug
     if (preg_match_all($expected, $function[0]) !== 1) {
         exit("KO message de {$id}_$type");
     }
+    // Installation des dépendances laissée au Core, qui la lance après cette fonction et réessaie si un autre plugin installe les siennes :
+    // la liste des bibliothèques attendues est à jour avant sa vérification
+    if (strpos($function[0], "$id::getPythonDepFromRequirements();") === false || preg_match('/dependancy_(info|install)\(/', $function[0])) {
+        exit("KO dépendances de {$id}_$type");
+    }
 }
 if (preg_match("/message::removeAll\('$id'\)/", $install)) {
     exit('KO tous les messages du plugin sont effacés');
