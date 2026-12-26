@@ -181,18 +181,6 @@ function ttscast_install() {
     }
 
     ttscast::createLogFiltersFile();
-
-    $dependencyInfo = ttscast::dependancy_info();
-    if (!isset($dependencyInfo['state'])) {
-        message::add('ttscast', __('Veuillez vérifier les dépendances', __FILE__));
-    } elseif ($dependencyInfo['state'] == 'nok') {
-        try {
-            $plugin = plugin::byId('ttscast');
-            $plugin->dependancy_install();
-        } catch (\Throwable $th) {
-            message::add('ttscast', __('Une erreur est survenue à la mise à jour automatique des dépendances. Vérifiez les logs et relancez les dépendances manuellement', __FILE__));
-        }
-    }
 }
 
 // Fonction exécutée automatiquement après la mise à jour du plugin
@@ -297,19 +285,6 @@ function ttscast_update() {
     }
 
     ttscast::createLogFiltersFile();
-
-    $dependencyInfo = ttscast::dependancy_info();
-    if (!isset($dependencyInfo['state'])) {
-        message::add('ttscast', __('Veuillez vérifier les dépendances', __FILE__));
-    } elseif ($dependencyInfo['state'] == 'nok') {
-        try {
-            $plugin = plugin::byId('ttscast');
-            $plugin->dependancy_install();
-        } catch (\Throwable $th) {
-            message::add('ttscast', __('Une erreur est survenue à la mise à jour automatique des dépendances. Vérifiez les logs et relancez les dépendances manuellement', __FILE__));
-        }
-    }
-    
 
     // Modèle de la configuration non proposé → modèle proposé équivalent, sinon modèle par défaut
     ttscast_replaceRetiredModel('ttsAIModel', array(
