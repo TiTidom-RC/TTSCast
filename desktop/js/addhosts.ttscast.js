@@ -192,12 +192,9 @@ window.initAddHosts = function() {
     if (ipHostsButton) {
         ipHostsButton.addEventListener('click', addIpHosts)
     }
-    // Inscription unique : une réouverture de la fenêtre remplace l'écouteur précédent
-    if (window.ttscastHostSearchHandler) {
-        document.body.removeEventListener(EVENT_NAME, window.ttscastHostSearchHandler)
-    }
-    window.ttscastHostSearchHandler = onHostSearch
-    document.body.addEventListener(EVENT_NAME, window.ttscastHostSearchHandler)
+    // Fonction nommée (onHostSearch), retirée puis reposée à chaque ouverture de la fenêtre, et retirée par le Core au
+    // changement de page (registerEvent)
+    document.body.unRegisterEvent(EVENT_NAME, 'onHostSearch').registerEvent(EVENT_NAME, onHostSearch)
 }
 
 // Fermeture de la fenêtre : retire l'écouteur et indique si des équipements ont été ajoutés / mis à jour (rechargement de la page)
@@ -208,10 +205,7 @@ window.closeAddHosts = function() {
         jeedomUtils.showAlert({ message: '{{Scan (IP) en cours : rafraîchissez la page dans quelques secondes pour voir les équipements ajoutés}}', level: 'info' })
     }
     window.ttscastAddHostsSearching = false
-    if (window.ttscastHostSearchHandler) {
-        document.body.removeEventListener(EVENT_NAME, window.ttscastHostSearchHandler)
-        window.ttscastHostSearchHandler = null
-    }
+    document.body.unRegisterEvent(EVENT_NAME, 'onHostSearch')
     return window.ttscastAddHostsChanged === true
 }
 
