@@ -525,8 +525,6 @@
         "Activation du plugin TTS Cast (version %s)": "Aktivierung des TTS Cast-Plugins (Version %s)",
         "Mise à jour du plugin TTS Cast (version %s)": "Aktualisierung des TTS Cast-Plugins (Version %s)",
         "Modèle Gemini TTS": "Modell Gemini TTS",
-        "Modèle IA (Reformulation)": "Modell IA (Neufassung)",
-        "Une erreur est survenue à la mise à jour automatique des dépendances. Vérifiez les logs et relancez les dépendances manuellement": "An error occurred during automatic update of dependencies. Check logs and restart dependencies manually",
-        "Veuillez vérifier les dépendances": "Please check dependencies"
+        "Modèle IA (Reformulation)": "Modell IA (Neufassung)"
     }
 }
