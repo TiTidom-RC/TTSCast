@@ -31,6 +31,8 @@ VENV_DIR=${BASE_DIR}/venv
 PYENV_OLDDIR=${BASE_DIR}/pyenv
 PYENV_DIR=/opt/pyenv
 PYTHON_VERSION=3.12.16
+LOCK_FILE=/run/jeedom-pyenv.lock
+LOCK_TIMEOUT=3600
 
 FORCE_INST_UPDATES=0
 FORCE_INIT_PYENV=0
@@ -79,6 +81,12 @@ if [ "$PIPER_ENABLED" -eq 1 ]; then
 	log "** Install Piper TTS Dependencies :: YES **"
 else
 	log "** Install Piper TTS Dependencies :: NO **"
+fi
+# Une seule installation à la fois entre les plugins qui partagent ${PYENV_DIR}, verrou libéré par le système à la fin du script
+exec 9> "${LOCK_FILE}"
+if ! flock -n 9; then
+	log "** Another plugin is installing its dependencies :: WAITING **"
+	flock -w ${LOCK_TIMEOUT} 9 || fail "Wait for the end of the other installation (${LOCK_TIMEOUT}s)"
 fi
 echo 1 > ${PROGRESS_FILE}
 log "*******************"
@@ -183,6 +191,11 @@ if [ "$versionPython" -lt 12 ]; then
 	log "* à plus de 40 minutes sur des petites config !  *" 
 	log "**************************************************"
 	# PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv install -s 3.11 | log
+	# Installation interrompue : pip, installé en dernier par PyEnv, ne répond pas (« install -s » ne teste que la présence du dossier)
+	if [ -d ${PYENV_DIR}/versions/${PYTHON_VERSION} ] && ! ${PYENV_DIR}/versions/${PYTHON_VERSION}/bin/python3 -m pip --version > /dev/null 2>&1; then
+		log "** Python ${PYTHON_VERSION} (incomplete) :: REINSTALL **"
+		rm -rf ${PYENV_DIR}/versions/${PYTHON_VERSION} | log
+	fi
 	PYENV_ROOT="${PYENV_DIR}" ${PYENV_DIR}/bin/pyenv install -s ${PYTHON_VERSION} | log || fail "Python ${PYTHON_VERSION} Installation"
 	log "** Python ${PYTHON_VERSION} Installation :: Done **"
 
