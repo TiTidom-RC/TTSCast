@@ -2,6 +2,7 @@
 La bibliothèque piper-tts n'est pas nécessaire : la voix et la configuration de synthèse sont simulées. """
 
 import io
+import json
 import logging
 import os
 import tempfile
@@ -206,6 +207,78 @@ class PiperCacheNameTest(unittest.TestCase):
         with self.assertLogs(level='WARNING'):
             self.assertEqual(self.notificationUrl('"speaker": 5'), default, 'option ignorée : même fichier que sans option')
         self.assertEqual(self.piperTTS.call_count, 1)
+
+
+class ModelDownloadTest(unittest.TestCase):
+    """ Téléchargement d'une voix : un fichier dont la taille n'est pas celle du catalogue (vide, incomplet) est refusé, jamais
+    enregistré comme une voix valide ; il est donc retéléchargé à la demande suivante. Serveur simulé. """
+
+    KEY = 'fr_FR-test-medium'
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        self.bodies = {'.onnx': b'modele', '.onnx.json': b'{}'}
+        files = {f'fr/{self.KEY}{suffix}': {'size_bytes': len(body)} for suffix, body in self.bodies.items()}
+        self.files = files
+        for patcher in (
+            mock.patch.object(PiperModelManager, '_catalog', {self.KEY: {'files': files}}),
+            mock.patch.object(ttscastd.requests, 'get', side_effect=self.answer),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def answer(self, url, **options):
+        body = self.bodies['.onnx.json' if url.endswith('.json') else '.onnx']
+        response = mock.MagicMock()
+        response.__enter__.return_value.iter_content.return_value = [body] if body else []
+        return response
+
+    def ensure(self):
+        return PiperModelManager.ensureModel(self.KEY, self.folder, 'catalog.json')
+
+    def downloadFromPage(self):
+        PiperModelManager.downloadModelWithProgress(self.KEY, self.folder, 'catalog.json', self.folder)
+        with open(os.path.join(self.folder, f'piper_download_{self.KEY}.json'), encoding='utf-8') as f:
+            return json.load(f)
+
+    def models(self):
+        return sorted(name for name in os.listdir(self.folder) if name.startswith(self.KEY))
+
+    def test_completeFilesAreKept(self):
+        self.assertEqual(self.ensure(), tuple(os.path.join(self.folder, self.KEY + suffix) for suffix in self.bodies))
+        self.assertEqual(self.models(), [f'{self.KEY}.onnx', f'{self.KEY}.onnx.json'])
+
+    def test_wrongSizeIsRefusedThenDownloadedAgain(self):
+        for body in (b'', b'mod'):
+            with self.subTest(body=body):
+                self.bodies['.onnx'] = body
+                with self.assertRaisesRegex(RuntimeError, f'{len(body)} octets reçus, 6 attendus'):
+                    self.ensure()
+                self.assertEqual(self.models(), [])
+        self.bodies['.onnx'] = b'modele'
+        self.ensure()
+        self.assertEqual(self.models(), [f'{self.KEY}.onnx', f'{self.KEY}.onnx.json'])
+
+    def test_sizeMissingFromTheCatalog(self):
+        self.files[f'fr/{self.KEY}.onnx'].clear()
+        self.ensure()
+        for name in self.models():
+            os.remove(os.path.join(self.folder, name))
+        self.bodies['.onnx'] = b''
+        with self.assertRaisesRegex(RuntimeError, '0 octets reçus'):
+            self.ensure()
+
+    def test_downloadFromThePage(self):
+        self.bodies['.onnx'] = b''
+        progress = self.downloadFromPage()
+        self.assertEqual(progress['status'], 'error')
+        self.assertIn('0 octets reçus, 6 attendus', progress['message'])
+        self.assertEqual(self.models(), [])
+        self.bodies['.onnx'] = b'modele'
+        self.assertEqual(self.downloadFromPage()['status'], 'done')
+        self.assertEqual(self.models(), [f'{self.KEY}.onnx', f'{self.KEY}.onnx.json'])
 
 
 if __name__ == '__main__':

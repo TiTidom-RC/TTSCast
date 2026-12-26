@@ -408,6 +408,16 @@ class PiperModelManager:
             return {}
 
     @staticmethod
+    def checkModelSize(path, expectedSize):
+        """
+        Taille d'un fichier de voix reçu, comparée à celle du catalogue (0 si elle n'y est pas : fichier vide refusé seulement).
+        Lève RuntimeError : un fichier vide ou incomplet, une fois en place, ne serait plus jamais retéléchargé.
+        """
+        size = os.path.getsize(path)
+        if size == 0 or (expectedSize and size != expectedSize):
+            raise RuntimeError(f'{size} octets reçus, {expectedSize or "au moins 1"} attendus (réessayez, ou rafraîchissez le catalogue des voix)')
+
+    @staticmethod
     def ensureModel(voiceKey, modelsDir, catalogPath):
         """
         Vérifie la présence des fichiers modèle ONNX. Les télécharge si absents (lazy download).
@@ -449,6 +459,7 @@ class PiperModelManager:
                     with open(tmpPath, 'wb') as f:
                         for chunk in r.iter_content(chunk_size=65536):
                             f.write(chunk)
+                PiperModelManager.checkModelSize(tmpPath, sizeBytes)
                 os.rename(tmpPath, localPath)
                 logging.info('[PIPER][MODEL] Téléchargement terminé :: %s', os.path.basename(localPath))
             except Exception as e:
@@ -521,6 +532,7 @@ class PiperModelManager:
                                 if _now - _lastWrite >= 1.0:
                                     _write('downloading', received, total)
                                     _lastWrite = _now
+                    PiperModelManager.checkModelSize(tmpPath, total)
                     os.rename(tmpPath, localPath)
                 except Exception as e:
                     if os.path.isfile(tmpPath):
