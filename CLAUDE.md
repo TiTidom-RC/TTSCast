@@ -24,8 +24,13 @@ Autres fichiers : `core/php/ttscast.audio.proxy.php` et `ttscast.img.proxy.php` 
 
 ## Tests et lint
 
-- Tests du démon : dans WSL (Debian 13, Python 3.12.13 par pyenv), comme sur une box ; mise en place : `../Documentation/_docs/dev-environment-wsl.md`. Depuis PowerShell, dans `resources/ttscastd` (WSL reprend le dossier courant) : `wsl -d Debian -- '$HOME/venvs/ttscast/bin/python' -m unittest discover -s tests -t .` (guillemets simples : `$HOME` est remplacé par bash, pas par PowerShell). Ajouter ou adapter les tests de `resources/ttscastd/tests/` avec chaque correctif ou fonctionnalité du démon.
+- Tests du démon : dans WSL (Debian 13, Python 3.12.16 par pyenv), comme sur une box ; mise en place : `../Documentation/_docs/dev-environment-wsl.md`. Depuis PowerShell, dans `resources/ttscastd` (WSL reprend le dossier courant) : `wsl -d Debian -- '$HOME/venvs/ttscast/bin/python' -m unittest discover -s tests -t .` (guillemets simples : `$HOME` est remplacé par bash, pas par PowerShell). Ajouter ou adapter les tests de `resources/ttscastd/tests/` avec chaque correctif ou fonctionnalité du démon.
 - Lint Python : Ruff (`ruff.toml`), comme la CI (`ruff check resources/ttscastd/`).
+
+## Cycle de vie du démon
+
+- Le démarrage, l'arrêt et le fichier PID suivent le modèle commun à tous les plugins (repo Documentation, `_docs/daemon-reference.md`) : port ouvert, Jeedom vérifié, fichier PID, puis `daemonStarted` ; `deamon_start()` appelle toujours `deamon_stop()` ; un port pris par un autre programme est signalé (`portConflict()`), jamais libéré de force.
+- Tests : `tests/test_daemonLifecycle.py` et `tests/php/check_daemon_lifecycle.php`, avec un faux Jeedom et le démon sans découverte d'appareils (`tests/daemonWithoutCast.py`) : un test ne lance jamais `ttscastd.py` directement, il contacterait les appareils du réseau.
 
 ## Workflow Git
 
@@ -51,10 +56,12 @@ Autres fichiers : `core/php/ttscast.audio.proxy.php` et `ttscast.img.proxy.php` 
 - Traductions : `__('Texte', __FILE__)` en PHP, en français uniquement.
 - Options de widget : `$_widgetPossibility`. Clés de configuration sensibles (clés API) : à déclarer dans `$_encryptConfigKey`.
 - JavaScript : `desktop/js/ttscast.js` convertit les événements jQuery du Core en `CustomEvent` natifs (pont à sens unique). Conserver ce pattern et écrire le nouveau code en vanilla JS.
+- Écouteurs posés sur un élément qui survit à la navigation (`document`, `document.body`, `window`, une fenêtre `jeeDialog`) : mécanisme du Core, avec une fonction nommée préfixée par l'identifiant du plugin, `document.body.unRegisterEvent('click', 'ttscastPageClick').registerEvent('click', function ttscastPageClick(event) { … })`. Le Core les retire au changement de page, et le retrait par nom évite les doublons quand le script est réexécuté. Jamais de garde `window._…Attached`, ni de fonction rangée sur `window`. Pont jQuery : espace de noms, `$('body').off('evt.ttscastBridge').on('evt.ttscastBridge', …)`.
 - GenAI : SDK `google-genai` (`from google import genai`), jamais l'ancien `google-generativeai`. Import dans un `try/except ImportError` sans arrêter le démon : la fonctionnalité est optionnelle.
 - Nouvelle dépendance Python : `resources/requirements.txt`, uniquement après accord de l'utilisateur.
+- **Propriétés des classes du plugin qui étendent `eqLogic` ou `cmd`** : leur nom commence toujours par `_`, statiques comprises. Le Core (`DB::getFields`) prend toute autre propriété pour une colonne de la table `eqLogic` ou `cmd`, et la sauvegarde d'un équipement ou d'une commande échoue (« Unknown column … »). Les variables locales et les constantes ne sont pas concernées.
 
-## Documentation utilisateur (repo voisin `../Documentation`, branche `beta`)
+## Documentation utilisateur (repo voisin `../Documentation`)
 
 - Changelog stable : `../Documentation/fr_FR/TTSCast/changelog.md` ; beta : `../Documentation/fr_FR/TTSCast/beta/changelog.md` ; doc : `../Documentation/fr_FR/TTSCast/index.md`.
 - Format et ton : voir `../Documentation/CLAUDE.md`. Commits séparés de ceux de ce repo.

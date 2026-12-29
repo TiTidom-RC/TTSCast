@@ -16,6 +16,11 @@ TTSCast est un **plugin Jeedom** de gestion des appareils Google Cast (Google Ho
 - **OS cible** : Debian 12 (Jeedom). Le code du plugin doit être compatible avec les chemins et permissions Linux, même s'il est développé sous Windows.
 - **Déploiement** : le code est modifié en local sous Windows puis déployé sur une instance Jeedom/Debian distante pour les tests.
 
+## Cycle de vie du démon
+
+- Le démarrage, l'arrêt et le fichier PID suivent le modèle commun à tous les plugins (repo Documentation, `_docs/daemon-reference.md`) : port ouvert, Jeedom vérifié, fichier PID, puis `daemonStarted` ; `deamon_start()` appelle toujours `deamon_stop()` ; un port pris par un autre programme est signalé (`portConflict()`), jamais libéré de force.
+- Tests : `tests/test_daemonLifecycle.py` et `tests/php/check_daemon_lifecycle.php`, avec un faux Jeedom et le démon sans découverte d'appareils (`tests/daemonWithoutCast.py`) : un test ne lance jamais `ttscastd.py` directement, il contacterait les appareils du réseau.
+
 ## Workflow Git
 - **Commits** : faits exclusivement par l'utilisateur via GitHub Desktop. Ne jamais commiter, pousser ni ouvrir de PR soi-même. En fin de tâche, lister les fichiers modifiés. Quand c'est utile pour garder des commits propres et séparés (par exemple avant d'enchaîner sur une autre tâche), signaler que c'est le bon moment pour committer, en précisant le périmètre du commit.
 
@@ -48,7 +53,9 @@ TTSCast est un **plugin Jeedom** de gestion des appareils Google Cast (Google Ho
 - **Standards Jeedom** : respecter la structure standard d'un plugin Jeedom et l'héritage de classes (`eqLogic`, `cmd`).
 - **Traductions** : utiliser `__('Texte', __FILE__)` en PHP et vérifier que les clés existent dans `core/i18n/`.
 - **Événements JS** : le projet utilise un pont qui convertit les anciens événements jQuery en `CustomEvent` natifs dans `desktop/js/ttscast.js`. Conserver ce pattern.
+- **Écouteurs** : écouteurs posés sur un élément qui survit à la navigation (`document`, `document.body`, `window`, une fenêtre `jeeDialog`) : mécanisme du Core, avec une fonction nommée préfixée par l'identifiant du plugin, `document.body.unRegisterEvent('click', 'ttscastPageClick').registerEvent('click', function ttscastPageClick(event) { … })`. Le Core les retire au changement de page, et le retrait par nom évite les doublons quand le script est réexécuté. Jamais de garde `window._…Attached`, ni de fonction rangée sur `window`. Pont jQuery : espace de noms, `$('body').off('evt.ttscastBridge').on('evt.ttscastBridge', …)`.
 - **Intégration GenAI** : le démon prend en charge Google GenAI (Gemini). Les imports de `google-genai` doivent être faits dans des blocs try/except.
+- **Propriétés des classes du plugin qui étendent `eqLogic` ou `cmd`** : leur nom commence toujours par `_`, statiques comprises. Le Core (`DB::getFields`) prend toute autre propriété pour une colonne de la table `eqLogic` ou `cmd`, et la sauvegarde d'un équipement ou d'une commande échoue (« Unknown column … »). Les variables locales et les constantes ne sont pas concernées.
 
 ## Patterns courants
 - **Communication par socket** : le PHP envoie des messages JSON au démon Python via `jeedom_socket`.

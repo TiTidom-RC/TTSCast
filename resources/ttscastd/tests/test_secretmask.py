@@ -30,7 +30,7 @@ CASES = [
     ('Le mot de passe du wifi est affiché sur la box', 'Le mot de passe du wifi est affiché sur la box'),
     ('[DAEMON][GenAI] total_token_count=120 | Tokens IA :: 120', '[DAEMON][GenAI] total_token_count=120 | Tokens IA :: 120'),
     ("Options :: {'volume': 20, 'ding': False, 'app': 'bubbleupnp'}", "Options :: {'volume': 20, 'ding': False, 'app': 'bubbleupnp'}"),
-    ('{"title":"\\"volume\\": 20","message":"http:\\/\\/192.168.2.82\\/a.mp3"}', '{"title":"\\"volume\\": 20","message":"http:\\/\\/192.168.2.82\\/a.mp3"}'),
+    ('{"title":"\\"volume\\": 20","message":"http:\\/\\/192.168.0.82\\/a.mp3"}', '{"title":"\\"volume\\": 20","message":"http:\\/\\/192.168.0.82\\/a.mp3"}'),
     ('$options => array', '$options => array'),
 ]
 

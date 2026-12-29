@@ -11,6 +11,7 @@ import time
 import unittest
 from unittest import mock
 
+import ttscastd
 from jeedom import jeedom as jeedomLib
 from tests import helpers
 
@@ -117,10 +118,26 @@ class SocketServerTest(unittest.TestCase):
     def test_syncCommandInvalidApikey(self):
         handler = mock.Mock(return_value={'result': 'x'})
         jeedomLib.jeedom_socket_handler.sync_command_handlers['aiReformat'] = handler
-        with self.assertLogs(level='ERROR'):
-            self.assertEqual(self.sendSync({'cmd': 'aiReformat', 'apikey': 'mauvaise'}), b'')
+        for apikey in ('mauvaise', 'clé'):
+            with self.subTest(apikey), self.assertLogs(level='ERROR') as logs:
+                self.assertEqual(self.sendSync({'cmd': 'aiReformat', 'apikey': apikey}), b'')
+            self.assertIn('Invalid apikey', logs.output[0])
         handler.assert_not_called()
         self.assertNothingReceived()
+
+    def test_ordersInvalidApikey(self):
+        """ Ordre refusé sans écrire la clé reçue, boucle des ordres poursuivie """
+        orders = [json.dumps({'cmd': 'inconnue', 'apikey': apikey}).encode('utf-8') for apikey in ('mauvaise', 'clé-reçue')]
+
+        def nextOrder(**_):
+            if orders:
+                return orders.pop(0)
+            ttscastd.myConfig.IS_ENDING = True
+            raise queue.Empty
+        with mock.patch.object(ttscastd.myConfig, 'IS_ENDING', False), mock.patch.object(ttscastd.myConfig, 'apiKey', APIKEY), \
+                mock.patch.object(ttscastd.JEEDOM_SOCKET_MESSAGE, 'get', side_effect=nextOrder), self.assertLogs(level='ERROR') as logs:
+            ttscastd.Loops.eventsFromJeedom(0)
+        self.assertEqual([line.split(':', 2)[2] for line in logs.output], ['[DAEMON][SOCKET] Invalid apikey from socket (cmd :: inconnue)'] * 2)
 
     def test_syncCommandError(self):
         jeedomLib.jeedom_socket_handler.sync_command_handlers['aiReformat'] = mock.Mock(side_effect=RuntimeError('panne'))

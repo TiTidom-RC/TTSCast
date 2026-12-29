@@ -15,6 +15,7 @@
 #
 
 import json
+import secrets
 import logging
 # import threading
 from threading import Thread
@@ -85,7 +86,7 @@ class jeedom_com():
 		logging.debug('[DAEMON][COM] Send to jeedom : %s', change)
 		for i in range(self._retry):
 			try:
-				r = requests.post(self._url + '?apikey=' + self._apikey, json=change, timeout=(0.5, 120), verify=False)
+				r = requests.post(self._url, json=change, headers={'X-Api-Key': self._apikey}, timeout=(0.5, 120), verify=False)
 				if r.status_code == requests.codes.ok:
 					return True
 				else:
@@ -111,7 +112,7 @@ class jeedom_com():
 
 	def test(self):
 		try:
-			response = requests.get(self._url + '?apikey=' + self._apikey, verify=False)
+			response = requests.post(self._url, json={'test': 1}, headers={'X-Api-Key': self._apikey}, timeout=10, verify=False)
 			if response.status_code != requests.codes.ok:
 				logging.error('[DAEMON][COM][TEST] Callback error "%s" :: %s. Please check your network configuration page', response.status_code, response.text)
 				return False
@@ -170,7 +171,11 @@ class jeedom_utils():
 	def write_pid(path):
 		pid = str(os.getpid())
 		logging.debug("[DAEMON][UTILS] Writing PID %s to %s", pid, path)
-		open(path, 'w').write("%s\n" % pid)
+		# En une fois : Jeedom ne lit jamais un fichier incomplet
+		temporary = '%s.%s' % (path, pid)
+		with open(temporary, 'w', encoding='ascii') as file:
+			file.write("%s\n" % pid)
+		os.replace(temporary, path)
 
 	@staticmethod
 	def remove_accents(input_str):
@@ -221,7 +226,8 @@ class jeedom_socket_handler(StreamRequestHandler):
 		# Commande synchrone : réponse écrite sur la connexion par un thread, les connexions suivantes sont lues sans l'attendre
 		cmd = msg.get('cmd', '')
 		if cmd in jeedom_socket_handler.sync_command_handlers:
-			if msg.get('apikey') != jeedom_socket_handler.expected_apikey:
+			# Octets : avec du texte, compare_digest lève une erreur sur un caractère accentué au lieu de refuser
+			if not secrets.compare_digest(str(msg.get('apikey', '')).encode(), jeedom_socket_handler.expected_apikey.encode()):
 				logging.error("[DAEMON][HANDLER] Invalid apikey in sync command — rejected")
 				return
 			try:
