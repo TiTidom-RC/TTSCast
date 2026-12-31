@@ -22,7 +22,7 @@ TTSCast est un **plugin Jeedom** de gestion des appareils Google Cast (Google Ho
 - Tests : `tests/test_daemonLifecycle.py` et `tests/php/check_daemon_lifecycle.php`, avec un faux Jeedom et le démon sans découverte d'appareils (`tests/daemonWithoutCast.py`) : un test ne lance jamais `ttscastd.py` directement, il contacterait les appareils du réseau.
 
 ## Workflow Git
-- **Commits** : faits exclusivement par l'utilisateur via GitHub Desktop. Ne jamais commiter, pousser ni ouvrir de PR soi-même. En fin de tâche, lister les fichiers modifiés. Quand c'est utile pour garder des commits propres et séparés (par exemple avant d'enchaîner sur une autre tâche), signaler que c'est le bon moment pour committer, en précisant le périmètre du commit.
+- **Commits** : faits exclusivement par l'utilisateur via GitHub Desktop. Ne jamais commiter, pousser ni fusionner soi-même. Une PR se crée (`gh pr create`) seulement à la demande de l'utilisateur, qui la relit et la fusionne : titre `vX.Y.Z` pour un plugin, description courte en français, sans mention d'IA ni donnée privée (nom de machine, adresse). En fin de tâche, lister les fichiers modifiés. Quand c'est utile pour garder des commits propres et séparés (par exemple avant d'enchaîner sur une autre tâche), signaler que c'est le bon moment pour committer, en précisant le périmètre du commit.
 
 ## Répertoires clés
 - `core/class/` : logique PHP principale (`ttscast.class.php` étend `eqLogic`).
