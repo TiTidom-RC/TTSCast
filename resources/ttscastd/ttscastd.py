@@ -5062,6 +5062,19 @@ class PatternRemapFilter(logging.Filter):
         return True
 
 
+# Noms secrets, seuls ou en fin de nom composé : password, mqtt_password, accessToken, mqttPass…
+_SECRET_NAMES = (r'\w*(?:(?:api|private|secret|access)[_-]?key|token|secret|password|passwd|passphrase|pwd|code_?verifier)'
+                 r'|(?:\w*(?:_|(?-i:[a-z](?=P))))?pass')
+_NAME = r'\b(?:' + _SECRET_NAMES + ')'
+# Les plus courants, noms entiers : pour les écritures avec espaces (« password : abc »), où rien ne distingue un mot de passe d'une phrase
+_COMMON_NAME = r'(?<!\[)\b(?:(?:access_?|refresh_?|mcp_?)?token|api[_-]?key|client_?secret|code_?verifier|password|passwd|passphrase|pass|pwd)'
+_NOT_SECRET = r"""(?!(?:null|true|false|none)(?:[\s&,;)\]}"'\\]|$))"""
+# Valeur sans guillemets, jusqu'à un séparateur ou un guillemet échappé ou non ; une suite de \ est lue d'un bloc (temps linéaire)
+_VALUE = r"""(?:[^\s&,}\\"']|\\+(?![\\"']))++"""
+# Début d'une URL, ancré en début de mot : sans cela, temps quadratique sur un long texte à points
+_SCHEME = r'(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:(?:\\?/){2}'
+
+
 class SecretMaskFilter(logging.Filter):
     """Masque les secrets dans tous les logs, ceux du démon comme ceux des bibliothèques tierces (ex : urllib3 loguant l'URL
     complète d'une requête). Filet de sécurité : le démon ne loggue jamais un secret volontairement.
@@ -5072,17 +5085,25 @@ class SecretMaskFilter(logging.Filter):
 
     # Écarte les valeurs vides ou par défaut (ex : 'noKey'), qui masqueraient des mots ordinaires — une vraie clé est bien plus longue
     _MIN_SECRET_LENGTH = 8
-    # Noms de paramètres et de champs dont la valeur est masquée (mot exact : « passe » ou « tokens » ne sont pas concernés)
-    _SECRET_KEYS = ('apikey|api_key|token|access_token|refresh_token|accessToken|refreshToken|client_secret|clientSecret|'
-                    'password|passwd|pass|pwd')
-    # Identifiants dans une URL, y compris échappée en JSON (« http:\/\/ ») : l'URL reste lisible ; avant la règle des noms de champs,
-    # « token:… » pouvant être un identifiant. « => » n'est pas un « = » et « [clé:…] » n'est pas « clé: » (code, affichage de tableau)
+    # Règles de masquage par motif, dans l'ordre ; {mask} est remplacé par le masque du filtre
     _PATTERNS = (
-        (re.compile(r'''(\b[a-z][a-z0-9+.-]*:(?:\\?/){2})[^\s/?#"'@:\\]+:[^\s/?#"']*@''', re.IGNORECASE | re.ASCII), 'uSeR:{mask}@'),
-        (re.compile(r'''(\b[a-z][a-z0-9+.-]*:(?:\\?/){2})[^\s/?#"':\\]+@''', re.IGNORECASE | re.ASCII), 'uSeR@'),
-        (re.compile(r'''(\bbearer\s+)[^\s"']+''', re.IGNORECASE | re.ASCII), '{mask}'),
-        (re.compile(r'''(?<!\[)(["']?\b(?:''' + _SECRET_KEYS + r''')\b["']?\s*(?::|=(?!>))\s*["']?)[^"'&\s,}]+''', re.IGNORECASE | re.ASCII),
-         '{mask}'),
+        # Identifiants dans une URL, y compris échappée en JSON : l'URL reste lisible (avant la règle des noms, « token:… » pouvant être un identifiant)
+        (re.compile('(' + _SCHEME + r''')[^\s/?#"'@:\\]+:[^\s/?#"']*@''', re.IGNORECASE | re.ASCII), r'\1uSeR:{mask}@'),
+        (re.compile('(' + _SCHEME + r''')[^\s/?#"':\\]+@''', re.IGNORECASE | re.ASCII), r'\1uSeR@'),
+        (re.compile(r'(\bbearer\s+)' + _VALUE, re.IGNORECASE | re.ASCII), r'\1{mask}'),
+        # Argument de la ligne de commande du démon
+        (re.compile(r'''(--apikey\s+\\*["']?)''' + _VALUE, re.ASCII), r'\1{mask}'),
+        # Un nom secret et sa valeur, selon la forme écrite. Chaîne : "password":"abc", {'password': 'abc'}, ou \"password\":\"abc\" dans un JSON
+        # contenu dans un autre. \2 : échappement du guillemet ouvrant ; un \ ou un guillemet de la valeur s'écrit alors \2\2\ suivi de ce
+        # caractère. Lue jusqu'au guillemet fermant, ou jusqu'à la fin d'un texte coupé
+        (re.compile('(' + _NAME + r'''#?\\*["']?\s*[:=]\s*(\\*)(["']))(?=\S)(?:\2\2\\[\\"']|(?!\2\3).)++''', re.IGNORECASE | re.ASCII | re.DOTALL), r'\1{mask}'),
+        # Nombre : "token":123, remplacé par une chaîne ; ni 0 ni 1 (oui ou non), ni une quantité ("maxToken":4096)
+        (re.compile(r'(\b(?!(?:max|min|nb)(?-i:[_A-Z]))(?:' + _SECRET_NAMES + r''')#?(\\*["'])\s*:\s*)''' + _NOT_SECRET
+                    + r'(?![01](?![\w.+-]))[\w.+-]+', re.IGNORECASE | re.ASCII), r'\1\2{mask}\2'),
+        # Valeur collée, sans guillemets : pwd=abc, token: abc
+        (re.compile('(' + _NAME + r'(?:=|:\s+))' + _NOT_SECRET + _VALUE, re.IGNORECASE | re.ASCII), r'\1{mask}'),
+        # Autres écritures sans guillemets : password:abc, password : abc, password = abc ; ni « a::token::b », ni « == », ni du code ($x)
+        (re.compile('(' + _COMMON_NAME + r'(?:\s*:(?!:)\s*|\s*=(?![=>])\s*))(?!\$)' + _NOT_SECRET + _VALUE, re.IGNORECASE | re.ASCII), r'\1{mask}'),
     )
 
     def __init__(self, secrets: list, mask: str) -> None:
@@ -5096,7 +5117,7 @@ class SecretMaskFilter(logging.Filter):
         for secret in self._secrets:
             text = text.replace(secret, self._mask)
         for pattern, replacement in self._replacements:
-            text = pattern.sub(lambda match, value=replacement: match.group(1) + value, text)
+            text = pattern.sub(replacement, text)
         return text
 
     def filter(self, record: logging.LogRecord) -> bool:

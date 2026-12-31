@@ -7,14 +7,24 @@ import json
 import logging
 import os
 import shutil
+import socket
 import subprocess
+import time
 import unittest
 
 import ttscastd
+from jeedom.jeedom import JEEDOM_SOCKET_MESSAGE, jeedom_socket
 from tests.test_logfilters import LoggingTestCase
 
 MASK = 'sEcReT'
 CLASS_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'core', 'class', 'ttscast.class.php'))
+REFERENCE_CASES = os.path.join(os.path.dirname(CLASS_FILE), '..', '..', '..', 'mcpIA', 'resources', 'mcpiad', 'tests', 'mask_secrets_cases.json')
+
+
+def loadCommonCases() -> list[dict]:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mask_secrets_common.json'), encoding='utf-8') as file:
+        return json.load(file)
+
 
 # (texte écrit dans un log, texte attendu)
 CASES = [
@@ -33,6 +43,8 @@ CASES = [
     ('{"title":"\\"volume\\": 20","message":"http:\\/\\/192.168.0.82\\/a.mp3"}', '{"title":"\\"volume\\": 20","message":"http:\\/\\/192.168.0.82\\/a.mp3"}'),
     ('$options => array', '$options => array'),
 ]
+# Règle de masquage commune aux plugins : mêmes cas partout ; un texte déjà masqué ne change plus
+CASES += [(case[key], case['expected']) for case in loadCommonCases() for key in ('input', 'expected')]
 
 
 class DaemonSecretPatternTest(LoggingTestCase):
@@ -42,6 +54,21 @@ class DaemonSecretPatternTest(LoggingTestCase):
             with self.subTest(text=text):
                 self.assertEqual(maskFilter._redact(text), expected)
 
+    @unittest.skipUnless(os.path.isfile(REFERENCE_CASES), 'dépôt mcpIA absent')
+    def test_commonCasesAreUpToDate(self):
+        """ Copie des cas à jour, quand le dépôt de référence (mcpIA) est à côté de celui-ci """
+        with open(REFERENCE_CASES, encoding='utf-8') as file:
+            self.assertEqual(loadCommonCases(), json.load(file))
+
+    def test_longTextStaysFast(self):
+        """ Chaque ligne de log du démon passe par le masquage : jamais de temps quadratique """
+        maskFilter = ttscastd.SecretMaskFilter([], MASK)
+        for text in ('password="' + 'ab ' * 60000, 'pwd=x' + '\\' * 200000 + 'z', 'http://' + 'a.' * 100000):
+            with self.subTest(text[:10]):
+                started = time.perf_counter()
+                maskFilter._redact(text)
+                self.assertLess(time.perf_counter() - started, 5.0)
+
     def test_patternsWithoutKnownSecretsInLogs(self):
         """ Masquage par motif actif même sans secret connu (aucune clé configurée) """
         self.configure(logging.DEBUG, logging.DEBUG, ttscastd.SecretMaskFilter([], MASK))
@@ -50,6 +77,26 @@ class DaemonSecretPatternTest(LoggingTestCase):
         self.assertNotIn('secret@', output)
         self.assertNotIn('token=abc', output)
         self.assertIn('http://uSeR:sEcReT@nas/flux?token=sEcReT', output)
+
+    def test_socketMessageIsMasked(self):
+        """ Message reçu de Jeedom, valide ou coupé, écrit en debug : mot de passe masqué en entier, guillemet et barre oblique compris """
+        self.configure(logging.DEBUG, logging.DEBUG, ttscastd.SecretMaskFilter([], MASK))
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        server = jeedom_socket(address='127.0.0.1', port=port)
+        server.open()
+        self.addCleanup(server.close)
+        message = json.dumps({'end': 'x', 'mqtt_password': 'zq1 "zq2" \\zq3'})
+        for text in (message, message[:-3]):
+            with socket.create_connection(('127.0.0.1', port), timeout=5) as client:
+                client.sendall(text.encode() + b'\n')
+                client.recv(1)  # Connexion fermée par le démon : message lu
+        while not JEEDOM_SOCKET_MESSAGE.empty():
+            JEEDOM_SOCKET_MESSAGE.get_nowait()
+        output = self.stream.getvalue()
+        self.assertEqual(output.count('"mqtt_password": "sEcReT'), 2, output)
+        self.assertNotIn('zq', output)
 
     def test_knownSecretsStillMaskedByValue(self):
         key = 'a0195cxTOCFQ7DS4E85YFYgJjF06yJRMldD1cIfQ9WPR6el2jqyPThIqI1Fijq3B'
