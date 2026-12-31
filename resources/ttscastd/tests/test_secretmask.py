@@ -8,6 +8,7 @@ import logging
 import os
 import shutil
 import subprocess
+import time
 import unittest
 
 import ttscastd
@@ -15,6 +16,13 @@ from tests.test_logfilters import LoggingTestCase
 
 MASK = 'sEcReT'
 CLASS_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'core', 'class', 'ttscast.class.php'))
+REFERENCE_CASES = os.path.join(os.path.dirname(CLASS_FILE), '..', '..', '..', 'mcpIA', 'resources', 'mcpiad', 'tests', 'mask_secrets_cases.json')
+
+
+def loadCommonCases() -> list[dict]:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mask_secrets_common.json'), encoding='utf-8') as file:
+        return json.load(file)
+
 
 # (texte écrit dans un log, texte attendu)
 CASES = [
@@ -33,6 +41,8 @@ CASES = [
     ('{"title":"\\"volume\\": 20","message":"http:\\/\\/192.168.0.82\\/a.mp3"}', '{"title":"\\"volume\\": 20","message":"http:\\/\\/192.168.0.82\\/a.mp3"}'),
     ('$options => array', '$options => array'),
 ]
+# Règle de masquage commune aux plugins : mêmes cas partout ; un texte déjà masqué ne change plus
+CASES += [(case[key], case['expected']) for case in loadCommonCases() for key in ('input', 'expected')]
 
 
 class DaemonSecretPatternTest(LoggingTestCase):
@@ -41,6 +51,21 @@ class DaemonSecretPatternTest(LoggingTestCase):
         for text, expected in CASES:
             with self.subTest(text=text):
                 self.assertEqual(maskFilter._redact(text), expected)
+
+    @unittest.skipUnless(os.path.isfile(REFERENCE_CASES), 'dépôt mcpIA absent')
+    def test_commonCasesAreUpToDate(self):
+        """ Copie des cas à jour, quand le dépôt de référence (mcpIA) est à côté de celui-ci """
+        with open(REFERENCE_CASES, encoding='utf-8') as file:
+            self.assertEqual(loadCommonCases(), json.load(file))
+
+    def test_longTextStaysFast(self):
+        """ Chaque ligne de log du démon passe par le masquage : jamais de temps quadratique """
+        maskFilter = ttscastd.SecretMaskFilter([], MASK)
+        for text in ('password="' + 'ab ' * 60000, 'pwd=x' + '\\' * 200000 + 'z', 'http://' + 'a.' * 100000):
+            with self.subTest(text[:10]):
+                started = time.perf_counter()
+                maskFilter._redact(text)
+                self.assertLess(time.perf_counter() - started, 5.0)
 
     def test_patternsWithoutKnownSecretsInLogs(self):
         """ Masquage par motif actif même sans secret connu (aucune clé configurée) """
