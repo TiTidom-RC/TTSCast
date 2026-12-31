@@ -7,11 +7,13 @@ import json
 import logging
 import os
 import shutil
+import socket
 import subprocess
 import time
 import unittest
 
 import ttscastd
+from jeedom.jeedom import JEEDOM_SOCKET_MESSAGE, jeedom_socket
 from tests.test_logfilters import LoggingTestCase
 
 MASK = 'sEcReT'
@@ -75,6 +77,26 @@ class DaemonSecretPatternTest(LoggingTestCase):
         self.assertNotIn('secret@', output)
         self.assertNotIn('token=abc', output)
         self.assertIn('http://uSeR:sEcReT@nas/flux?token=sEcReT', output)
+
+    def test_socketMessageIsMasked(self):
+        """ Message reçu de Jeedom, valide ou coupé, écrit en debug : mot de passe masqué en entier, guillemet et barre oblique compris """
+        self.configure(logging.DEBUG, logging.DEBUG, ttscastd.SecretMaskFilter([], MASK))
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        server = jeedom_socket(address='127.0.0.1', port=port)
+        server.open()
+        self.addCleanup(server.close)
+        message = json.dumps({'end': 'x', 'mqtt_password': 'zq1 "zq2" \\zq3'})
+        for text in (message, message[:-3]):
+            with socket.create_connection(('127.0.0.1', port), timeout=5) as client:
+                client.sendall(text.encode() + b'\n')
+                client.recv(1)  # Connexion fermée par le démon : message lu
+        while not JEEDOM_SOCKET_MESSAGE.empty():
+            JEEDOM_SOCKET_MESSAGE.get_nowait()
+        output = self.stream.getvalue()
+        self.assertEqual(output.count('"mqtt_password": "sEcReT'), 2, output)
+        self.assertNotIn('zq', output)
 
     def test_knownSecretsStillMaskedByValue(self):
         key = 'a0195cxTOCFQ7DS4E85YFYgJjF06yJRMldD1cIfQ9WPR6el2jqyPThIqI1Fijq3B'

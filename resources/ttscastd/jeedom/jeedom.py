@@ -212,11 +212,12 @@ class jeedom_socket_handler(StreamRequestHandler):
 
 		try:
 			msg = json.loads(lg.strip())
-			# The apikey is masked by SecretMaskFilter (ttscastd.py)
-			logging.debug("[DAEMON][HANDLER] Message read from socket :: %s", str(json.dumps(msg).encode('utf-8')))
+			# The apikey is masked by SecretMaskFilter (ttscastd.py). Écrit en texte, pas en octets : leur affichage (b'…') double les \, et la fin d'un
+			# mot de passe contenant un guillemet ne serait plus masquée
+			logging.debug("[DAEMON][HANDLER] Message read from socket :: %s", json.dumps(msg))
 		except Exception as error:
 			logging.error("[DAEMON][HANDLER] JSON Exception :: %s", error)
-			logging.debug("[DAEMON][HANDLER] Message read from socket :: %s", str(lg.strip()))
+			logging.debug("[DAEMON][HANDLER] Message read from socket :: %s", lg.strip().decode('utf-8', 'replace'))
 			logging.debug("[DAEMON][HANDLER] Client disconnected from [%s:%d]", self.client_address[0], self.client_address[1])
 			return
 		if not isinstance(msg, dict):
